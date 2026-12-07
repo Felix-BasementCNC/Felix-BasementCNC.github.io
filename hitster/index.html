@@ -21,6 +21,9 @@ h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)
 button{flex:1;border:0;border-radius:999px;padding:16px 10px;font-size:17px;font-weight:700;font-family:inherit;cursor:pointer}
 #play{background:var(--acc);color:#04210f}
 #reveal{background:#2a2a30;color:var(--fg)}
+.scan{background:#fff;color:#111}
+.card video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:22px}
+.card .frame{position:absolute;inset:18%;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
 button:disabled{opacity:.4}
 .embedwrap{position:relative;width:min(86vw,360px);height:80px;margin-top:18px;border-radius:12px;overflow:hidden}
 .embedwrap .shield{position:absolute;inset:0;background:var(--card);z-index:2;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:14px;border-radius:12px}
@@ -37,9 +40,10 @@ input{width:100%;margin-top:10px;padding:12px;border-radius:10px;border:1px soli
 
 <div class="card" id="card">
   <div class="q">?</div>
-  <div class="hint" id="hint">QR-Code einer Karte mit der Kamera scannen</div>
+  <div class="hint" id="hint">Tippe auf „Karte scannen“</div>
 </div>
 
+<div class="row"><button id="scan" class="scan">📷 Karte scannen</button></div>
 <div class="row">
   <button id="play" disabled>▶ Abspielen</button>
   <button id="reveal" disabled>Aufdecken</button>
@@ -98,6 +102,7 @@ function setPlaying(p){
 
 function loadSong(id){
   currentId = id;
+  scanBtn.textContent = '📷 Nächste Karte scannen';
   resetCard();
   setPlaying(false);
   playBtn.disabled = true; revealBtn.disabled = true;
@@ -127,6 +132,78 @@ function fromHash(){
   if(id) loadSong(id);
 }
 window.addEventListener('hashchange', fromHash);
+/* ---------- Kamera-Scanner ---------- */
+let stream = null, scanning = false, detector = null, jsqrReady = null;
+const scanBtn = $('scan');
+
+function loadJsQR(){
+  if(window.jsQR) return Promise.resolve();
+  if(jsqrReady) return jsqrReady;
+  jsqrReady = new Promise((res, rej) => {
+    const t = document.createElement('script');
+    t.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    t.onload = res; t.onerror = rej; document.head.appendChild(t);
+  });
+  return jsqrReady;
+}
+
+function stopScan(){
+  scanning = false;
+  if(stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  scanBtn.textContent = '📷 ' + (currentId ? 'Nächste Karte scannen' : 'Karte scannen');
+}
+
+async function startScan(){
+  if(scanning){ stopScan(); if(!currentId) resetCard(); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    statusEl.textContent = 'Kamera nicht verfügbar. Scanne den QR-Code mit der normalen Kamera-App.'; return;
+  }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
+  }catch(e){
+    statusEl.textContent = 'Kein Kamerazugriff. Erlaube die Kamera im Browser oder scanne mit der Kamera-App.'; return;
+  }
+  scanning = true;
+  scanBtn.textContent = 'Abbrechen';
+  statusEl.textContent = 'Halte den QR-Code ins Bild …';
+  card.className = 'card';
+  card.innerHTML = '<video playsinline muted></video><div class="frame"></div>';
+  const video = card.querySelector('video');
+  video.srcObject = stream; await video.play().catch(()=>{});
+  if('BarcodeDetector' in window){
+    try{ detector = new BarcodeDetector({formats:['qr_code']}); }catch(e){ detector = null; }
+  }
+  if(!detector){ try{ await loadJsQR(); }catch(e){ statusEl.textContent = 'Scanner konnte nicht geladen werden.'; stopScan(); return; } }
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently:true});
+  const tick = async () => {
+    if(!scanning) return;
+    let text = null;
+    try{
+      if(video.readyState >= 2 && video.videoWidth){
+        if(detector){
+          const r = await detector.detect(video);
+          if(r.length) text = r[0].rawValue;
+        }else{
+          const w = Math.min(640, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
+          cv.width = w; cv.height = h; cx.drawImage(video, 0, 0, w, h);
+          const q = window.jsQR(cx.getImageData(0,0,w,h).data, w, h);
+          if(q) text = q.data;
+        }
+      }
+    }catch(e){}
+    const id = parseId(text);
+    if(id){
+      stopScan();
+      history.replaceState(null, '', '#' + id);
+      loadSong(id);
+      return;
+    }
+    setTimeout(tick, 200);
+  };
+  tick();
+}
+scanBtn.addEventListener('click', startScan);
+
 
 apiReady = new Promise(res => { window.onSpotifyIframeApiReady = res; });
 const sc = document.createElement('script');
