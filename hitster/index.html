@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Top Songs 2026 Player</title>
+<style>
+:root{--bg:#0e0e10;--card:#1b1b1f;--fg:#f4f4f5;--mut:#9a9aa3;--acc:#1ed760}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:8px 0 18px;font-weight:600}
+.card{width:min(86vw,360px);aspect-ratio:1;border-radius:22px;background:linear-gradient(135deg,#9b5de5,#f15bb5 55%,#ffb703);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;color:#161616;position:relative;overflow:hidden}
+.card .q{font-size:110px;font-weight:800;line-height:1}
+.card .hint{font-size:15px;font-weight:600;margin-top:6px}
+.card.revealed{background:var(--card);color:var(--fg)}
+.card .artist{font-size:20px;font-weight:700}
+.card .year{font-size:84px;font-weight:800;line-height:1.05;margin:10px 0;color:var(--acc)}
+.card .title{font-size:20px;font-style:italic}
+.row{display:flex;gap:12px;margin-top:22px;width:min(86vw,360px)}
+button{flex:1;border:0;border-radius:999px;padding:16px 10px;font-size:17px;font-weight:700;font-family:inherit;cursor:pointer}
+#play{background:var(--acc);color:#04210f}
+#reveal{background:#2a2a30;color:var(--fg)}
+button:disabled{opacity:.4}
+.embedwrap{position:relative;width:min(86vw,360px);height:80px;margin-top:18px;border-radius:12px;overflow:hidden}
+.embedwrap .shield{position:absolute;inset:0;background:var(--card);z-index:2;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:14px;border-radius:12px}
+.embedwrap.open .shield{display:none}
+.status{color:var(--mut);font-size:14px;margin-top:14px;min-height:20px;text-align:center}
+details{margin-top:22px;width:min(86vw,360px);color:var(--mut);font-size:14px}
+summary{cursor:pointer}
+input{width:100%;margin-top:10px;padding:12px;border-radius:10px;border:1px solid #333;background:#141417;color:var(--fg);font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<h1>Top Songs 2026</h1>
+
+<div class="card" id="card">
+  <div class="q">?</div>
+  <div class="hint" id="hint">QR-Code einer Karte mit der Kamera scannen</div>
+</div>
+
+<div class="row">
+  <button id="play" disabled>▶ Abspielen</button>
+  <button id="reveal" disabled>Aufdecken</button>
+</div>
+
+<div class="embedwrap" id="wrap">
+  <div class="shield">Song läuft im Verborgenen</div>
+  <div id="embed"></div>
+</div>
+
+<div class="status" id="status"></div>
+
+<details>
+  <summary>Link oder Song-ID manuell eingeben</summary>
+  <input id="manual" placeholder="https://open.spotify.com/track/..." autocomplete="off" autocapitalize="off">
+</details>
+
+<script>
+const SONGS = [{"artist": "Audioslave", "title": "Like a Stone", "year": 2002, "id": "3YuaBvuZqcwN3CEAyyoaei"}, {"artist": "The Handsome Family", "title": "Far from Any Road", "year": 2003, "id": "3LDkLpuxQlEuEiZmkxpr8S"}, {"artist": "Kings of Leon", "title": "Ragoo", "year": 2007, "id": "1ivW2dMacQpwAoc9olT6UJ"}, {"artist": "The Mystery Lights", "title": "It's Alright", "year": 2019, "id": "0Tby3zfcc8JJomzFXDBG0T"}, {"artist": "Zach Bryan", "title": "Quittin' Time", "year": 2022, "id": "50Emgupm363qIrYBe20FR3"}, {"artist": "Genetikk, Sido", "title": "Lieb's oder lass es", "year": 2013, "id": "66MWev4H48W1ebKDnAwqYL"}, {"artist": "Goodnight, Texas", "title": "To Hurry Things Along", "year": 2023, "id": "6cOlX97i1RutwCxcwcSeS1"}, {"artist": "Bruce Springsteen", "title": "Streets of Philadelphia", "year": 1994, "id": "3fbnbn6A5O5RNb08tlUEgd"}, {"artist": "Iron Maiden", "title": "The Trooper", "year": 1983, "id": "2C3B3dva983HPMojFqWLOp"}, {"artist": "Edward Sharpe & The Magnetic Zeros", "title": "40 Day Dream", "year": 2009, "id": "7kAzt3TcptRtX8vd5deWd9"}, {"artist": "Françoise Hardy", "title": "Le temps de l'amour", "year": 1962, "id": "0kxv946Ip6Dbmfu3EXBYNN"}];
+const DB = {}; SONGS.forEach(s => DB[s.id] = s);
+
+const $ = id => document.getElementById(id);
+const card = $('card'), playBtn = $('play'), revealBtn = $('reveal'), wrap = $('wrap'), statusEl = $('status');
+let controller = null, apiReady = null, currentId = null, playing = false;
+
+function parseId(txt){
+  if(!txt) return null;
+  const m = String(txt).match(/(?:track[\/:])?([A-Za-z0-9]{22})/);
+  return m ? m[1] : null;
+}
+
+function resetCard(){
+  card.className = 'card';
+  card.innerHTML = '<div class="q">?</div><div class="hint">Wer kennt den Song – und aus welchem Jahr?</div>';
+  wrap.classList.remove('open');
+}
+
+function reveal(){
+  const s = DB[currentId];
+  card.className = 'card revealed';
+  card.innerHTML = s
+    ? '<div class="artist"></div><div class="year"></div><div class="title"></div>'
+    : '<div class="title">Diese Karte ist nicht in der Liste.</div>';
+  if(s){
+    card.querySelector('.artist').textContent = s.artist;
+    card.querySelector('.year').textContent = s.year;
+    card.querySelector('.title').textContent = s.title;
+  }
+  wrap.classList.add('open');
+}
+
+function setPlaying(p){
+  playing = p;
+  playBtn.textContent = p ? '❚❚ Pause' : '▶ Abspielen';
+}
+
+function loadSong(id){
+  currentId = id;
+  resetCard();
+  setPlaying(false);
+  playBtn.disabled = true; revealBtn.disabled = true;
+  statusEl.textContent = 'Lade Song …';
+  apiReady.then(api => {
+    const uri = 'spotify:track:' + id;
+    if(controller){ controller.loadUri(uri); afterReady(); return; }
+    api.createController($('embed'), {uri, width:'100%', height:80}, ctrl => {
+      controller = ctrl;
+      ctrl.addListener('playback_update', e => { if(e && e.data) setPlaying(!e.data.isPaused); });
+      ctrl.addListener('ready', afterReady);
+      afterReady();
+    });
+  });
+}
+function afterReady(){
+  playBtn.disabled = false; revealBtn.disabled = false;
+  statusEl.textContent = 'Bereit – tippe auf Abspielen.';
+}
+
+playBtn.addEventListener('click', () => { if(controller){ controller.togglePlay(); statusEl.textContent = ''; } });
+revealBtn.addEventListener('click', reveal);
+$('manual').addEventListener('change', e => { const id = parseId(e.target.value); if(id){ location.hash = id; } });
+
+function fromHash(){
+  const id = parseId(location.hash.slice(1));
+  if(id) loadSong(id);
+}
+window.addEventListener('hashchange', fromHash);
+
+apiReady = new Promise(res => { window.onSpotifyIframeApiReady = res; });
+const sc = document.createElement('script');
+sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true;
+sc.onerror = () => { statusEl.textContent = 'Spotify-Player konnte nicht geladen werden (Internet?).'; };
+document.head.appendChild(sc);
+fromHash();
+</script>
+</body>
+</html>
