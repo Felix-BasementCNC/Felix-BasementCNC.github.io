@@ -100,6 +100,13 @@ function setPlaying(p){
   playBtn.textContent = p ? '❚❚ Pause' : '▶ Abspielen';
 }
 
+let readySeen = false, autoTimer = null;
+function tryAutoplay(){
+  try{ controller.play(); }catch(e){}
+  clearTimeout(autoTimer);
+  statusEl.textContent = 'Starte Song …';
+  autoTimer = setTimeout(() => { statusEl.textContent = playing ? '' : 'Tippe auf Abspielen.'; }, 2500);
+}
 function loadSong(id){
   currentId = id;
   scanBtn.textContent = '📷 Nächste Karte scannen';
@@ -109,18 +116,21 @@ function loadSong(id){
   statusEl.textContent = 'Lade Song …';
   apiReady.then(api => {
     const uri = 'spotify:track:' + id;
-    if(controller){ controller.loadUri(uri); afterReady(); return; }
+    if(controller){
+      controller.loadUri(uri);
+      playBtn.disabled = false; revealBtn.disabled = false;
+      setTimeout(tryAutoplay, 400);
+      return;
+    }
     api.createController($('embed'), {uri, width:'100%', height:80}, ctrl => {
       controller = ctrl;
       ctrl.addListener('playback_update', e => { if(e && e.data) setPlaying(!e.data.isPaused); });
-      ctrl.addListener('ready', afterReady);
-      afterReady();
+      ctrl.addListener('ready', () => {
+        playBtn.disabled = false; revealBtn.disabled = false;
+        setTimeout(tryAutoplay, 300);
+      });
     });
   });
-}
-function afterReady(){
-  playBtn.disabled = false; revealBtn.disabled = false;
-  statusEl.textContent = 'Bereit – tippe auf Abspielen.';
 }
 
 playBtn.addEventListener('click', () => { if(controller){ controller.togglePlay(); statusEl.textContent = ''; } });
