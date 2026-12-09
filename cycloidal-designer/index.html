@@ -500,8 +500,10 @@ function dxfDoc(parts,ids,o){
       for(const p of pr.pts.concat([pr.pts[0]])) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(p[0]+ox))+g(20,f(p[1]))+g(30,0);
       return s+g(0,'SEQEND')+g(8,ly);
     }
-    return pr.arcs.map(a=>g(0,'ARC')+g(8,ly)+g(10,f(a.cx+ox))+g(20,f(a.cy))+g(30,0)+g(40,f(a.r))+
-      g(50,deg(a.dir>0?a.a0:a.a1))+g(51,deg(a.dir>0?a.a1:a.a0))).join('');
+    // arcs as ONE closed polyline with bulges: neighbouring arcs share the exact same vertex, so the contour is guaranteed closed
+    let s=g(0,'POLYLINE')+g(8,ly)+g(66,1)+g(10,0)+g(20,0)+g(30,0)+g(70,1);
+    for(const a of pr.arcs) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(a.cx+a.r*Math.cos(a.a0)+ox))+g(20,f(a.cy+a.r*Math.sin(a.a0)))+g(30,0)+g(42,f(Math.tan((a.a1-a.a0)/4)));
+    return s+g(0,'SEQEND')+g(8,ly);
   };
   for(const {p,ox} of L.items){
     const U=p.id.toUpperCase(), c=colors[p.id]||7;
