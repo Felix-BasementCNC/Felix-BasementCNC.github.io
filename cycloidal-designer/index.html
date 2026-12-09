@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cycloidal Drive Designer</title>
+<style>
+:root{
+  --bg:#0e1116;--panel:#151a21;--panel2:#1c232d;--line:#2a323d;--txt:#e6edf3;--mut:#8b96a5;
+  --acc:#f2a33a;--ok:#56d364;--warn:#e3b341;--bad:#f85149;
+  --disc:#58a6ff;--bronze:#cd7f32;--steel:#aab4c3;--out:#56d364;--cam:#f2a33a;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.app{display:grid;grid-template-columns:350px minmax(0,1fr);height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:14px 14px 40px}
+h1{font-size:15px;margin:0 0 2px;letter-spacing:.2px}
+.sub{color:var(--mut);font-size:12px;margin-bottom:12px}
+details{border:1px solid var(--line);border-radius:8px;margin:10px 0;background:var(--panel2)}
+summary{cursor:pointer;padding:8px 10px;font-weight:600;font-size:12px;letter-spacing:.4px;text-transform:uppercase;color:var(--acc);list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";display:inline-block;width:14px;transition:transform .15s}
+details[open]>summary::before{transform:rotate(90deg)}
+.body{padding:2px 10px 10px}
+.row{display:grid;grid-template-columns:1fr 104px;gap:8px;align-items:center;margin:6px 0}
+.row label{color:#c9d3df}
+.row.sel{grid-template-columns:1fr;gap:3px}
+.row .u{color:var(--mut);font-size:11px}
+input,select,button{font:inherit;color:var(--txt)}
+input[type=number],select{width:100%;background:#0f141a;border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+input[type=number]:focus,select:focus{outline:1px solid var(--acc);border-color:var(--acc)}
+input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;cursor:pointer}
+button{background:#232c38;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);color:#1a1205;border-color:var(--acc);font-weight:600}
+button.on{border-color:var(--acc);color:var(--acc)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.btns button{flex:1}
+main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:100vh}
+#stage{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 45%,#141a22,#0b0e12);cursor:grab;min-height:0}
+#stage.drag{cursor:grabbing}
+#stage>svg{width:100%;height:100%;display:block}
+.bar{position:absolute;left:10px;top:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(21,26,33,.88);border:1px solid var(--line);border-radius:8px;padding:6px 8px;backdrop-filter:blur(4px);max-width:calc(100% - 20px)}
+.bar input[type=range]{width:110px;accent-color:var(--acc)}
+.bar .sep{width:1px;height:20px;background:var(--line)}
+.bar .rd{color:var(--mut);font-variant-numeric:tabular-nums;min-width:150px;font-size:12px}
+.info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px;border-top:1px solid var(--line);background:var(--panel);max-height:36vh;overflow:auto}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.card h3{margin:0 0 6px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:var(--mut)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-variant-numeric:tabular-nums}
+.kv span:nth-child(odd){color:var(--mut)}
+.kv span:nth-child(even){text-align:right}
+.msg{display:flex;gap:7px;margin:3px 0;align-items:flex-start}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:5px}
+.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+.card ul{margin:0;padding-left:16px}
+.card li{margin:3px 0}
+.note{color:var(--mut);font-size:11.5px;margin-top:6px}
+/* assembly svg */
+.asm *{vector-effect:non-scaling-stroke}
+.asm .housing{fill:#232b36;stroke:#5a6677;stroke-width:1.2}
+.asm .disc{fill:rgba(88,166,255,.22);stroke:var(--disc);stroke-width:1.5}
+.asm .steel{fill:#7d8896;stroke:#d3dae4;stroke-width:1}
+.asm .bronze{fill:rgba(205,127,50,.85);stroke:#f0b27a;stroke-width:1}
+.asm .outp{fill:rgba(86,211,100,.55);stroke:var(--out);stroke-width:1.2}
+.asm .cam{fill:rgba(242,163,58,.35);stroke:var(--cam);stroke-width:1.5}
+.asm .cons{fill:none;stroke:#556070;stroke-width:1;stroke-dasharray:4 4}
+.asm .mark{stroke:var(--acc);stroke-width:1.5;fill:none}
+.part path,.part circle{fill:rgba(88,166,255,.10);stroke:var(--disc);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.part [id$=_CONSTRUCTION] *{fill:none;stroke:#7a8696;stroke-dasharray:4 4}
+@media (max-width:980px){.app{grid-template-columns:1fr;height:auto}aside{max-height:none}main{height:auto}#stage{height:70vh}.info{grid-template-columns:1fr;max-height:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Cycloidal Drive Designer</h1>
+  <div class="sub">Single-stage cycloidal reducer for 3D-printed builds · all dimensions in mm</div>
+
+  <details open id="exportBox">
+    <summary>Export to CAD</summary>
+    <div class="body">
+      <div class="row sel"><label>Part</label>
+        <select id="xPart"></select></div>
+      <label class="chk"><input type="checkbox" id="xCons"> Include construction circles</label>
+      <label class="chk"><input type="checkbox" id="xPoly"> SVG: polyline instead of Bézier splines</label>
+      <div class="btns">
+        <button class="pri" id="bSVG" title="Millimetre-scaled SVG. Imports as a sketch in Fusion 360, FreeCAD, Inkscape, …">SVG</button>
+        <button class="pri" id="bDXF" title="DXF (mm). Best for Onshape, SolidWorks, Fusion 360, FreeCAD sketches.">DXF</button>
+        <button id="bSCAD" title="OpenSCAD source: extruded 3D parts">OpenSCAD</button>
+      </div>
+      <div class="note">DXF/SVG are 2D sketches (1 unit = 1 mm), extrude them to the thickness you need. The disc is exported centred on its own axis; the disc outline is one closed curve, the bore and output holes are exact circles.</div>
+    </div>
+  </details>
+
+  <div id="fields"></div>
+</aside>
+
+<main>
+  <div id="stage">
+    <div class="bar">
+      <button id="bAsm" class="on">Assembly</button>
+      <button id="bPart">Export preview</button>
+      <span class="sep"></span>
+      <button id="bPlay">⏸</button>
+      <input type="range" id="angle" min="0" max="360" step="0.5" value="0" title="Input angle">
+      <input type="range" id="speed" min="5" max="360" step="5" value="60" title="Speed (°/s of input)">
+      <span class="rd" id="readout"></span>
+      <button id="bFit" title="Reset zoom (or double-click)">Fit</button>
+    </div>
+  </div>
+  <div class="info">
+    <div class="card"><h3>Result</h3><div class="kv" id="kv"></div></div>
+    <div class="card"><h3>Checks</h3><div id="checks"></div></div>
+    <div class="card"><h3>Parts &amp; hardware</h3><ul id="bom"></ul><div class="note" id="bomNote"></div></div>
+  </div>
+</main>
+</div>
+
+<script>
+(()=>{
+'use strict';
+const TAU=Math.PI*2, D2R=Math.PI/180;
+const $=id=>document.getElementById(id);
+const num=id=>{const v=parseFloat($(id).value);return Number.isFinite(v)?v:0;};
+const sel=id=>{const e=$(id);return e.type==='checkbox'?(e.checked?'1':'0'):e.value;};
+const f=x=>{const s=(Math.round(x*1000)/1000).toString();return s==='-0'?'0':s;};
+const f2=x=>(Math.round(x*100)/100).toFixed(2);
+
+/* ---------------------------------------------------------------- UI schema */
+const BEARINGS=[['custom','— custom —',0,0],['623','623 · 3×10×4',3,10],['624','624 · 4×13×5',4,13],['625','625 · 5×16×5',5,16],['626','626 · 6×19×6',6,19],['608','608 · 8×22×7',8,22],['6800','6800 · 10×19×5',10,19],['6000','6000 · 10×26×8',10,26],['6801','6801 · 12×21×5',12,21],['6001','6001 · 12×28×8',12,28],['6802','6802 · 15×24×5',15,24],['6803','6803 · 17×26×5',17,26],['6804','6804 · 20×32×7',20,32]];
+const SCHEMA=[
+{sec:'Size & ratio',open:true,items:[
+ {id:'ratio',label:'Reduction ratio  i : 1',v:11,step:1,min:4,tip:'Single disc: i = N − 1 (N ring pins, N − 1 disc lobes). The output turns opposite to the input.'},
+ {id:'pcd',label:'Ring pin circle Ø',unit:'mm',v:50,step:1,min:10,tip:'Diameter of the circle through the ring-pin centres. This sets the overall size.'},
+ {id:'pinD',label:'Ring pin Ø (contact)',unit:'mm',v:4,step:.5,min:1,tip:'Diameter of the surface the disc rolls on: dowel Ø, sleeve OD or printed bump.'},
+ {id:'eMode',type:'select',label:'Eccentricity',v:'auto',opts:[['auto','Auto (via λ)'],['manual','Manual']]},
+ {id:'lam',label:'λ = e·N / R',v:0.6,step:.05,min:.1,max:.95,if:'eMode=auto',tip:'Shortening coefficient. Must stay below 1; 0.5–0.8 is typical. Larger λ = deeper lobes, higher torque capacity but weaker teeth.'},
+ {id:'ecc',label:'Eccentricity e',unit:'mm',v:1.25,step:.05,min:.1,if:'eMode=manual'},
+ {id:'thick',label:'Disc thickness',unit:'mm',v:8,step:1,min:2}
+]},
+{sec:'Ring pins (housing)',open:true,items:[
+ {id:'ringType',type:'select',label:'Ring pin type',v:'dowel',opts:[['printed','Printed bumps (no metal)'],['dowel','Steel dowel pins'],['sleeve','Dowel + bronze sleeve (rolling)']],tip:'Dowels: pressed into half-round grooves of the housing. Sleeve: the bronze bushing rolls on the dowel, so the disc never slides on the pin.'},
+ {id:'coreD',label:'Dowel Ø inside sleeve',unit:'mm',v:3,step:.5,min:1,if:'ringType=sleeve',tip:'Sleeve ID = this dowel Ø; sleeve OD = “Ring pin Ø” above.'},
+ {id:'embed',label:'Bump embedding',unit:'×r',v:0.5,step:.05,min:.2,max:.9,if:'ringType=printed',tip:'How far the printed bump sticks out of the wall (fraction of pin radius). Smaller = more material at the base.'},
+ {id:'wall',label:'Housing wall outside pins',unit:'mm',v:6,step:.5,min:1}
+]},
+{sec:'Output pins',open:true,items:[
+ {id:'nOut',label:'Number of output pins',v:6,step:1,min:3},
+ {id:'outD',label:'Output pin Ø',unit:'mm',v:4,step:.5,min:1},
+ {id:'outBush',type:'check',label:'Bronze bushings in disc holes',v:false,tip:'Presses a bronze bushing into every output hole of the disc, so the steel pins ride on bronze and not on the printed plastic.'},
+ {id:'obID',label:'Bushing ID',unit:'mm',v:7,step:.5,min:1,if:'outBush=1',tip:'Must be ≥ output pin Ø + 2e.'},
+ {id:'obOD',label:'Bushing OD',unit:'mm',v:9,step:.5,min:2,if:'outBush=1'},
+ {id:'poMode',type:'select',label:'Output pin circle',v:'auto',opts:[['auto','Auto (centred in the disc web)'],['manual','Manual']]},
+ {id:'poManual',label:'Output pin circle Ø',unit:'mm',v:31,step:.5,min:5,if:'poMode=manual'}
+]},
+{sec:'Input (eccentric)',open:true,items:[
+ {id:'inMode',type:'select',label:'Disc bore carries',v:'bearing',opts:[['plain','Plain cam (runs in printed bore)'],['bushing','Bronze bushing'],['bearing','Ball bearing']]},
+ {id:'brg',type:'select',label:'Bearing preset',v:'6800',opts:BEARINGS.map(b=>[b[0],b[1]]),if:'inMode=bearing'},
+ {id:'insOD',label:'Insert OD (pressed into disc)',unit:'mm',v:19,step:.5,min:3,if:'inMode=bushing|bearing'},
+ {id:'insID',label:'Insert ID (rides on cam)',unit:'mm',v:10,step:.5,min:1,if:'inMode=bushing|bearing'},
+ {id:'camD',label:'Cam Ø',unit:'mm',v:12,step:.5,min:2,if:'inMode=plain'},
+ {id:'shaftD',label:'Input shaft Ø',unit:'mm',v:5,step:.5,min:1,tip:'e.g. 5 mm for a NEMA 17.'}
+]},
+{sec:'Tolerances & resolution',open:false,items:[
+ {id:'clr',label:'Disc profile clearance (radial)',unit:'mm',v:0.15,step:.05,min:0,tip:'The disc is shrunk by this amount so it does not bind on the pins. FDM: 0.1 – 0.25.'},
+ {id:'slide',label:'Running clearance (Ø)',unit:'mm',v:0.1,step:.05,min:0,tip:'Diametral clearance for pins in plain holes and the cam in a plain/bushing bore.'},
+ {id:'comp',label:'Seat oversize for inserts (Ø)',unit:'mm',v:0.1,step:.05,min:-0.5,tip:'Added to every hole that receives a pressed-in part. Printed holes usually come out small, so +0.1 … +0.2; use 0 or negative for a tight press fit.'},
+ {id:'ppl',label:'Points per lobe (export)',v:48,step:4,min:12,tip:'Resolution of the exported disc curve.'}
+]}
+];
+
+function buildUI(){
+  const root=$('fields');
+  for(const s of SCHEMA){
+    const d=document.createElement('details'); if(s.open)d.open=true;
+    let h=`<summary>${s.sec}</summary><div class="body">`;
+    for(const it of s.items){
+      const ifa=it.if?` data-if="${it.if}"`:'';
+      const tip=it.tip?` title="${it.tip.replace(/"/g,'&quot;')}"`:'';
+      if(it.type==='check'){
+        h+=`<label class="chk"${ifa}${tip}><input type="checkbox" id="${it.id}"${it.v?' checked':''}> ${it.label}</label>`;
+      }else if(it.type==='select'){
+        h+=`<div class="row sel"${ifa}${tip}><label>${it.label}</label><select id="${it.id}">`+
+           it.opts.map(o=>`<option value="${o[0]}"${o[0]===it.v?' selected':''}>${o[1]}</option>`).join('')+`</select></div>`;
+      }else{
+        h+=`<div class="row"${ifa}${tip}><label>${it.label}${it.unit?` <span class="u">[${it.unit}]</span>`:''}</label>`+
+           `<input type="number" id="${it.id}" value="${it.v}" step="${it.step||1}"${it.min!=null?` min="${it.min}"`:''}${it.max!=null?` max="${it.max}"`:''}></div>`;
+      }
+    }
+    d.innerHTML=h+'</div>'; root.appendChild(d);
+  }
+}
+
+function updateIf(){
+  document.querySelectorAll('[data-if]').forEach(el=>{
+    const [k,v]=el.dataset.if.split('=');
+    el.hidden=!v.split('|').includes(sel(k));
+  });
+}
+
+/* ---------------------------------------------------------------- geometry */
+function discProfile(R,N,E,Rc,ppl){
+  const M=(N-1)*ppl, pts=new Array(M);
+  let minR=1e9,maxR=0,kmax=-1e9;
+  for(let i=0;i<M;i++){
+    const t=TAU*i/M,c=Math.cos(t),s=Math.sin(t),cN=Math.cos(N*t),sN=Math.sin(N*t);
+    const qx=R*c-E*cN, qy=-R*s+E*sN;                 // pin-centre path in disc frame
+    const dx=-R*s+E*N*sN, dy=-R*c+E*N*cN, L=Math.hypot(dx,dy);
+    const nx=dy/L, ny=-dx/L;                         // unit normal pointing from pin towards disc
+    const px=qx+Rc*nx, py=qy+Rc*ny;
+    pts[i]=[px,py];
+    const r=Math.hypot(px,py); if(r<minR)minR=r; if(r>maxR)maxR=r;
+    const ddx=-R*c+E*N*N*cN, ddy=R*s-E*N*N*sN;
+    const k=(ddx*nx+ddy*ny)/(L*L); if(k>kmax)kmax=k;
+  }
+  return {pts,minR,maxR,kmax,rho:kmax>0?1/kmax:Infinity};
+}
+
+/* housing bore outline as a closed chain of arcs (bumps or grooves around each pin) */
+function boreChain(N,R,Rb,rp,bump){
+  const cb=(Rb*Rb+R*R-rp*rp)/(2*Rb*R);
+  if(!(Math.abs(cb)<=1)) return null;
+  const beta=Math.acos(cb);
+  const gam=Math.atan2(Rb*Math.sin(beta),Rb*Math.cos(beta)-R);
+  if(TAU/N-2*beta<=0) return null;
+  const arcs=[];
+  for(let k=0;k<N;k++){
+    const a=TAU*k/N,b=TAU*(k+1)/N;
+    arcs.push({cx:0,cy:0,r:Rb,a0:a+beta,a1:b-beta,dir:1});
+    const px=R*Math.cos(b),py=R*Math.sin(b);
+    arcs.push(bump?{cx:px,cy:py,r:rp,a0:b-gam,a1:b+gam-TAU,dir:-1}
+                   :{cx:px,cy:py,r:rp,a0:b-gam,a1:b+gam,dir:1});
+  }
+  return arcs;
+}
+
+/* ---------------------------------------------------------------- model */
+function buildModel(){
+  const m={msgs:[]};
+  const add=(lvl,t)=>m.msgs.push({lvl,t});
+  m.ratio=Math.max(4,Math.round(num('ratio'))); m.N=m.ratio+1;
+  m.R=num('pcd')/2; m.pinD=num('pinD'); m.Rr=m.pinD/2;
+  m.clr=num('clr'); m.slide=num('slide'); m.comp=num('comp');
+  m.ppl=Math.max(12,Math.round(num('ppl'))); m.thick=num('thick');
+  m.autoE=sel('eMode')==='auto';
+  m.E=m.autoE?num('lam')*m.R/m.N:num('ecc');
+  m.lambda=m.E*m.N/m.R;
+  m.Rc=m.Rr+m.clr;
+
+  /* disc */
+  m.disc=null;
+  m.valid=m.E>0&&m.lambda<0.999&&m.R>m.Rr&&m.R>0;
+  if(m.valid) m.disc=discProfile(m.R,m.N,m.E,m.Rc,m.ppl);
+  const minR=m.disc?m.disc.minR:Math.max(1,m.R-m.Rc-m.E);
+  const maxR=m.disc?m.disc.maxR:m.R;
+
+  /* ring pins / housing (bore must clear the swinging disc: tip radius + e) */
+  m.ringType=sel('ringType');
+  m.coreD=m.ringType==='sleeve'?num('coreD'):m.pinD;
+  m.ringHoleD=m.coreD+m.comp;
+  m.wall=num('wall');
+  const ext=m.disc?m.disc.maxR+m.E+0.3:m.R;
+  if(m.ringType==='printed'){ m.Rb=Math.max(m.R+num('embed')*m.Rr,ext); m.rp=m.Rr; }
+  else if(m.ringType==='dowel'){ m.Rb=Math.max(m.R,ext); m.rp=m.ringHoleD/2; }
+  else { m.Rb=Math.max(m.R,ext); m.rp=m.Rr+0.25; }
+  m.houseR=(m.ringType==='printed'?m.Rb:Math.max(m.Rb,m.R+m.rp))+m.wall;
+  m.chain=boreChain(m.N,m.R,m.Rb,m.rp,m.ringType==='printed');
+  m.chord=2*m.R*Math.sin(Math.PI/m.N);
+
+  /* input */
+  m.inMode=sel('inMode'); m.shaftD=num('shaftD'); m.shaftHoleD=m.shaftD+m.comp;
+  if(m.inMode==='plain'){ m.camD=num('camD'); m.bore=m.camD+m.slide; }
+  else { m.insOD=num('insOD'); m.insID=num('insID'); m.bore=m.insOD+m.comp; m.camD=m.inMode==='bushing'?m.insID-m.slide:m.insID; }
+  m.camWall=m.camD/2-m.E-m.shaftHoleD/2;
+
+  /* output */
+  m.nOut=Math.max(3,Math.round(num('nOut'))); m.outD=num('outD');
+  m.outBush=sel('outBush')==='1';
+  if(m.outBush){ m.obID=num('obID'); m.obOD=num('obOD'); m.discHoleD=m.obOD+m.comp; }
+  else m.discHoleD=m.outD+2*m.E+m.slide;
+  m.plateHoleD=m.outD+m.comp;
+  m.ro=sel('poMode')==='auto'?(m.bore/2+minR)/2:num('poManual')/2;
+  m.wallIn=m.ro-m.discHoleD/2-m.bore/2;
+  m.wallOut=minR-(m.ro+m.discHoleD/2);
+  m.holeGap=2*m.ro*Math.sin(Math.PI/m.nOut)-m.discHoleD;
+  m.minR=minR; m.maxR=maxR;
+
+  /* checks */
+  if(!m.valid){
+    if(m.lambda>=0.999) add('bad',`λ = e·N/R = ${f2(m.lambda)} ≥ 1: the profile degenerates. Lower e or λ, or use a bigger pin circle.`);
+    else add('bad','Check inputs: pin circle must be larger than the pin, e > 0.');
+  }else{
+    if(m.disc.kmax*m.Rc>=1) add('bad',`Undercut: contact radius ${f2(m.Rc)} mm (pin + clearance) ≥ minimum radius of curvature ${f2(m.disc.rho)} mm. Max pin Ø ≈ ${f2(2*(m.disc.rho-m.clr))} mm, or reduce e.`);
+    else if(m.disc.kmax*m.Rc>0.85) add('warn',`Close to undercut (pin Ø max ≈ ${f2(2*(m.disc.rho-m.clr))} mm). Sharp valleys wear fast.`);
+    else add('ok',`Profile OK. Max undercut-free pin Ø ≈ ${f2(2*(m.disc.rho-m.clr))} mm.`);
+    if(m.lambda>0.9) add('warn',`λ = ${f2(m.lambda)} is very high; lobes get pointed.`);
+    if(m.E<0.4) add('warn',`e = ${f2(m.E)} mm is tiny. Print tolerances will dominate the motion.`);
+  }
+  if(m.chord-m.pinD<=0) add('bad','Ring pins overlap. Increase pin circle or decrease ratio / pin Ø.');
+  else if(m.chord-m.pinD<1) add('warn',`Only ${f2(m.chord-m.pinD)} mm gap between neighbouring ring pins.`);
+  if(m.ringType!=='printed'){
+    const w=m.chord-2*m.rp;
+    if(w<0.4) add('bad',`Housing grooves overlap (web ${f2(w)} mm).`);
+    else if(w<1.2) add('warn',`Thin web of ${f2(w)} mm between pin grooves in the housing.`);
+  }else if(!m.chain) add('bad','Printed bumps overlap or embed value invalid. Reduce embedding.');
+  if(m.ringType==='sleeve'){
+    const sw=(m.pinD-m.coreD)/2;
+    if(sw<0.4) add('bad',`Sleeve wall ${f2(sw)} mm, needs a dowel smaller than the sleeve OD.`);
+    else if(sw<0.75) add('warn',`Sleeve wall only ${f2(sw)} mm.`);
+  }
+  const wi=m.wallIn,wo=m.wallOut;
+  if(wi<0.8||wo<0.8) add('bad',`Output holes don't fit in the disc: wall to bore ${f2(wi)} mm, to lobe roots ${f2(wo)} mm. Smaller holes / bore, fewer pins or bigger disc.`);
+  else if(wi<1.5||wo<1.5) add('warn',`Thin disc web: ${f2(wi)} mm to bore, ${f2(wo)} mm to lobe roots.`);
+  else add('ok',`Disc webs: ${f2(wi)} mm to bore, ${f2(wo)} mm to lobe roots.`);
+  if(m.holeGap<0) add('bad','Output holes overlap each other.');
+  else if(m.holeGap<1.2) add('warn',`Only ${f2(m.holeGap)} mm between output holes.`);
+  if(m.outBush){
+    const need=m.outD+2*m.E;
+    if(m.obID<need) add('bad',`Bushing ID ${f2(m.obID)} mm is too small: pin Ø + 2e = ${f2(need)} mm.`);
+    else add('ok',`Bushing ID leaves ${f2((m.obID-need)/2)} mm per side for the pin orbit.`);
+    if(m.obOD-m.obID<1) add('warn','Bushing wall below 0.5 mm.');
+  }
+  if(m.camWall<0.6) add('bad',`Cam wall around the shaft hole is ${f2(m.camWall)} mm. Use a bigger insert ID, smaller shaft or smaller e.`);
+  else if(m.camWall<1.2) add('warn',`Cam wall around the shaft hole: ${f2(m.camWall)} mm.`);
+  if(m.camD<=m.shaftHoleD+2*m.E) add('bad','Cam is too small for the shaft + eccentricity.');
+  return m;
+}
+
+/* ---------------------------------------------------------------- exportable parts */
+function buildParts(m){
+  const P={}; const circ=(x,y,r)=>({t:'c',x,y,r});
+  if(m.disc){
+    const holes=[circ(0,0,m.bore/2)];
+    for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; holes.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2));}
+    P.disc={id:'disc',name:'Cycloidal disc',outer:{t:'p',pts:m.disc.pts},holes,cons:[circ(0,0,m.ro)],R:m.disc.maxR,thk:m.thick};
+  }
+  P.housing={id:'housing',name:'Housing ring',outer:circ(0,0,m.houseR),holes:m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)],cons:[circ(0,0,m.R)],R:m.houseR,thk:m.thick+2};
+  const ph=[]; for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; ph.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.plateHoleD/2));}
+  P.plate={id:'plate',name:'Output plate',outer:circ(0,0,m.houseR),holes:ph,cons:[circ(0,0,m.ro)],R:m.houseR,thk:4};
+  P.cam={id:'cam',name:'Eccentric cam',outer:circ(0,0,m.camD/2),holes:[circ(-m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.thick+4};
+  if(m.ringType!=='printed'){
+    const eh=[]; for(let k=0;k<m.N;k++){const a=TAU*k/m.N; eh.push(circ(m.R*Math.cos(a),m.R*Math.sin(a),m.ringHoleD/2));}
+    P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
+  }
+  return P;
+}
+const ORDER=['disc','housing','plate','cam','endplate'];
+
+/* ---------------------------------------------------------------- SVG helpers */
+const circlePath=(x,y,r)=>`M${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x-r)} ${f(y)}Z`;
+function chainPath(arcs,ox,flip){
+  // flip=true: export (y down, y negated); flip=false: maths coordinates (preview group already flipped)
+  const X=(cx,r,a)=>f(cx+r*Math.cos(a)+ox), Y=(cy,r,a)=>f((flip?-1:1)*(cy+r*Math.sin(a)));
+  let d=`M${X(arcs[0].cx,arcs[0].r,arcs[0].a0)} ${Y(arcs[0].cy,arcs[0].r,arcs[0].a0)}`;
+  for(const a of arcs){
+    const large=Math.abs(a.a1-a.a0)>Math.PI?1:0;
+    const sweep=flip?(a.dir>0?0:1):(a.dir>0?1:0);
+    d+=`A${f(a.r)} ${f(a.r)} 0 ${large} ${sweep} ${X(a.cx,a.r,a.a1)} ${Y(a.cy,a.r,a.a1)}`;
+  }
+  return d+'Z';
+}
+function polyPath(pts,ox){ let d='M'; for(let i=0;i<pts.length;i++){d+=(i?'L':'')+f(pts[i][0]+ox)+' '+f(-pts[i][1]);} return d+'Z'; }
+function bezPath(pts,ox){
+  const n=pts.length, P=i=>pts[(i+n)%n];
+  let d=`M${f(pts[0][0]+ox)} ${f(-pts[0][1])}`;
+  for(let i=0;i<n;i++){
+    const p0=P(i-1),p1=P(i),p2=P(i+1),p3=P(i+2);
+    d+=`C${f(p1[0]+(p2[0]-p0[0])/6+ox)} ${f(-(p1[1]+(p2[1]-p0[1])/6))} ${f(p2[0]-(p3[0]-p1[0])/6+ox)} ${f(-(p2[1]-(p3[1]-p1[1])/6))} ${f(p2[0]+ox)} ${f(-p2[1])}`;
+  }
+  return d+'Z';
+}
+function primSVG(pr,ox,poly){
+  if(pr.t==='c') return `<circle cx="${f(pr.x+ox)}" cy="${f(-pr.y)}" r="${f(pr.r)}"/>`;
+  if(pr.t==='p') return `<path d="${poly?polyPath(pr.pts,ox):bezPath(pr.pts,ox)}"/>`;
+  return `<path d="${chainPath(pr.arcs,ox,true)}"/>`;
+}
+function layout(parts,ids){
+  const gap=10; let x=0; const items=[];
+  for(const id of ids){const p=parts[id]; if(!p)continue; items.push({p,ox:x+p.R}); x+=2*p.R+gap;}
+  return {items,total:Math.max(0,x-gap),maxR:Math.max(1,...items.map(i=>i.p.R))};
+}
+function svgDoc(parts,ids,o){
+  const L=layout(parts,ids), mg=5;
+  const x0=-mg, y0=-L.maxR-mg, w=L.total+2*mg, h=2*L.maxR+2*mg;
+  let s='';
+  for(const {p,ox} of L.items){
+    const U=p.id.toUpperCase();
+    s+=`<g id="${U}">\n`;
+    s+=`<g id="${U}_OUTLINE">${primSVG(p.outer,ox,o.poly)}</g>\n`;
+    s+=`<g id="${U}_HOLES">${p.holes.map(h=>primSVG(h,ox,o.poly)).join('')}</g>\n`;
+    if(o.cons&&p.cons.length) s+=`<g id="${U}_CONSTRUCTION" stroke-dasharray="1.5 1.5">${p.cons.map(c=>primSVG(c,ox,false)).join('')}</g>\n`;
+    s+=`</g>\n`;
+  }
+  const size=o.preview?'':` width="${f(w)}mm" height="${f(h)}mm"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${size} viewBox="${f(x0)} ${f(y0)} ${f(w)} ${f(h)}"${o.preview?' class="part"':''} fill="none" stroke="#000" stroke-width="0.1">\n${s}</svg>\n`;
+}
+
+/* ---------------------------------------------------------------- DXF */
+function dxfDoc(parts,ids,o){
+  const L=layout(parts,ids);
+  const colors={disc:5,housing:3,plate:2,cam:6,endplate:4};
+  const layers=[]; const ents=[];
+  const lay=(n,c)=>{ if(!layers.find(l=>l[0]===n)) layers.push([n,c]); return n; };
+  const g=(c,v)=>`${c}\n${v}\n`;
+  const circle=(ly,x,y,r)=>g(0,'CIRCLE')+g(8,ly)+g(10,f(x))+g(20,f(y))+g(30,0)+g(40,f(r));
+  const deg=a=>{let d=a/D2R%360; if(d<0)d+=360; return f(d);};
+  const prim=(ly,pr,ox)=>{
+    if(pr.t==='c') return circle(ly,pr.x+ox,pr.y,pr.r);
+    if(pr.t==='p'){
+      let s=g(0,'POLYLINE')+g(8,ly)+g(66,1)+g(10,0)+g(20,0)+g(30,0)+g(70,1);
+      for(const p of pr.pts) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(p[0]+ox))+g(20,f(p[1]))+g(30,0);
+      return s+g(0,'SEQEND')+g(8,ly);
+    }
+    return pr.arcs.map(a=>g(0,'ARC')+g(8,ly)+g(10,f(a.cx+ox))+g(20,f(a.cy))+g(30,0)+g(40,f(a.r))+
+      g(50,deg(a.dir>0?a.a0:a.a1))+g(51,deg(a.dir>0?a.a1:a.a0))).join('');
+  };
+  for(const {p,ox} of L.items){
+    const U=p.id.toUpperCase(), c=colors[p.id]||7;
+    ents.push(prim(lay(U+'_OUTLINE',c),p.outer,ox));
+    for(const h of p.holes) ents.push(prim(lay(U+'_HOLES',1),h,ox));
+    if(o.cons) for(const k of p.cons) ents.push(prim(lay('CONSTRUCTION',8),k,ox));
+  }
+  let s=g(0,'SECTION')+g(2,'HEADER')+g(9,'$ACADVER')+g(1,'AC1009')+g(9,'$INSUNITS')+g(70,4)+g(0,'ENDSEC');
+  s+=g(0,'SECTION')+g(2,'TABLES');
+  s+=g(0,'TABLE')+g(2,'LTYPE')+g(70,1)+g(0,'LTYPE')+g(2,'CONTINUOUS')+g(70,0)+g(3,'Solid line')+g(72,65)+g(73,0)+g(40,0)+g(0,'ENDTAB');
+  s+=g(0,'TABLE')+g(2,'LAYER')+g(70,layers.length);
+  for(const [n,c] of layers) s+=g(0,'LAYER')+g(2,n)+g(70,0)+g(62,c)+g(6,'CONTINUOUS');
+  s+=g(0,'ENDTAB')+g(0,'ENDSEC');
+  s+=g(0,'SECTION')+g(2,'ENTITIES')+ents.join('')+g(0,'ENDSEC')+g(0,'EOF');
+  return s;
+}
+
+/* ---------------------------------------------------------------- OpenSCAD */
+function scadDoc(m,parts,ids,o){
+  const L=layout(parts,ids);
+  const arcPts=arcs=>{const pts=[]; for(const a of arcs){const n=Math.max(2,Math.ceil(Math.abs(a.a1-a.a0)/(3*D2R))); for(let i=0;i<n;i++){const t=a.a0+(a.a1-a.a0)*i/n; pts.push([a.cx+a.r*Math.cos(t),a.cy+a.r*Math.sin(t)]);}} return pts;};
+  const poly=pts=>`polygon(points=[${pts.map(p=>`[${f(p[0])},${f(p[1])}]`).join(',')}]);`;
+  const sh=pr=>pr.t==='c'?`translate([${f(pr.x)},${f(pr.y)}]) circle(r=${f(pr.r)});`:pr.t==='p'?poly(pr.pts):poly(arcPts(pr.arcs));
+  let s=`// Cycloidal drive: ratio ${m.ratio}:1, ${m.N} ring pins, ${m.N-1} lobes, e = ${f2(m.E)} mm, pin circle Ø ${f(2*m.R)} mm\n// generated by Cycloidal Drive Designer, all units mm\n$fn=96;\n`;
+  for(const {p} of L.items) s+=`${p.id}_t = ${f(p.thk)};\n`;
+  s+='\n';
+  for(const {p} of L.items){
+    s+=`module ${p.id}_2d() {\n  difference() {\n    ${sh(p.outer)}\n`+p.holes.map(h=>`    ${sh(h)}\n`).join('')+`  }\n}\nmodule ${p.id}() { linear_extrude(height=${p.id}_t) ${p.id}_2d(); }\n\n`;
+  }
+  for(const {p,ox} of L.items) s+=`translate([${f(ox)},0,0]) ${p.id}();\n`;
+  return s;
+}
+
+/* ---------------------------------------------------------------- assembly preview */
+let REF={}, M=null;
+function assemblySVG(m){
+  const Lx=m.houseR*1.06;
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" class="asm" viewBox="${f(-Lx)} ${f(-Lx)} ${f(2*Lx)} ${f(2*Lx)}"><g transform="scale(1,-1)">`;
+  const housePath=circlePath(0,0,m.houseR)+(m.chain?chainPath(m.chain,0,false):circlePath(0,0,m.R));
+  s+=`<path class="housing" fill-rule="evenodd" d="${housePath}"/>`;
+  s+=`<g class="cons" id="cons"><circle cx="0" cy="0" r="${f(m.R)}"/><circle cx="0" cy="0" r="${f(m.E)}"/><path d="M${f(-m.E*2)} 0H${f(m.E*2)}M0 ${f(-m.E*2)}V${f(m.E*2)}"/></g>`;
+  if(m.disc){
+    let d='M'+m.disc.pts.map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z';
+    d+=circlePath(0,0,m.bore/2);
+    for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; d+=circlePath(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2);}
+    s+=`<g id="g-disc"><path class="disc" fill-rule="evenodd" d="${d}"/>`;
+    if(m.outBush) for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; const x=m.ro*Math.cos(a),y=m.ro*Math.sin(a);
+      s+=`<path class="bronze" fill-rule="evenodd" d="${circlePath(x,y,m.obOD/2)+circlePath(x,y,m.obID/2)}"/>`;}
+    if(m.inMode!=='plain') s+=`<path class="${m.inMode==='bushing'?'bronze':'steel'}" fill-rule="evenodd" d="${circlePath(0,0,m.insOD/2)+circlePath(0,0,m.insID/2)}"/>`;
+    s+=`</g>`;
+  }
+  if(m.ringType!=='printed') for(let k=0;k<m.N;k++){
+    const a=TAU*k/m.N,x=m.R*Math.cos(a),y=m.R*Math.sin(a);
+    if(m.ringType==='sleeve') s+=`<path class="bronze" fill-rule="evenodd" d="${circlePath(x,y,m.Rr)+circlePath(x,y,m.coreD/2)}"/>`;
+    s+=`<circle class="steel" cx="${f(x)}" cy="${f(y)}" r="${f(m.coreD/2)}"/>`;
+  }
+  s+=`<g id="g-out">`;
+  for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; s+=`<circle class="outp" cx="${f(m.ro*Math.cos(a))}" cy="${f(m.ro*Math.sin(a))}" r="${f(m.outD/2)}"/>`;}
+  s+=`</g>`;
+  s+=`<g id="g-cam"><path class="cam" fill-rule="evenodd" d="${circlePath(m.E,0,m.camD/2)+circlePath(0,0,m.shaftHoleD/2)}"/>`+
+     `<circle class="steel" cx="0" cy="0" r="${f(m.shaftD/2)}"/><path class="mark" d="M0 0L${f(m.E)} 0"/></g>`;
+  return s+`</g></svg>`;
+}
+function setFrame(phiDeg){
+  if(!M||!REF.disc&&!REF.cam) return;
+  const th=-phiDeg/(M.N-1);                       // disc/output rotation (degrees), opposite to the input
+  const ph=phiDeg*D2R;
+  REF.disc&&REF.disc.setAttribute('transform',`translate(${M.E*Math.cos(ph)} ${M.E*Math.sin(ph)}) rotate(${th})`);
+  REF.out&&REF.out.setAttribute('transform',`rotate(${th})`);
+  REF.cam&&REF.cam.setAttribute('transform',`rotate(${phiDeg})`);
+  $('readout').textContent=`in ${(((phiDeg%360)+360)%360).toFixed(0)}°  →  out ${th.toFixed(1)}°`;
+}
+
+/* ---------------------------------------------------------------- viewport (zoom / pan) */
+let vb=null, base=null, userView=false;
+const stage=$('stage');
+function svgEl(){return stage.querySelector(':scope>svg');}
+function applyVB(){const s=svgEl(); if(s&&vb) s.setAttribute('viewBox',vb.map(f).join(' '));}
+function fitView(){ if(base){vb=base.slice();userView=false;applyVB();} }
+function pxToUser(s,cx,cy){const p=s.createSVGPoint();p.x=cx;p.y=cy;const m=s.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:0,y:0};}
+stage.addEventListener('wheel',e=>{
+  const s=svgEl(); if(!s||!vb) return; e.preventDefault();
+  const k=Math.exp(e.deltaY*0.0015), p=pxToUser(s,e.clientX,e.clientY);
+  vb=[p.x-(p.x-vb[0])*k,p.y-(p.y-vb[1])*k,vb[2]*k,vb[3]*k]; userView=true; applyVB();
+},{passive:false});
+let drag=null;
+stage.addEventListener('pointerdown',e=>{ if(e.target.closest('.bar'))return; drag={x:e.clientX,y:e.clientY,vb:vb.slice()}; stage.classList.add('drag'); stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove',e=>{
+  if(!drag)return; const s=svgEl(); const r=s.getBoundingClientRect();
+  const u=Math.max(drag.vb[2]/r.width,drag.vb[3]/r.height);
+  vb=[drag.vb[0]-(e.clientX-drag.x)*u,drag.vb[1]-(e.clientY-drag.y)*u,drag.vb[2],drag.vb[3]]; userView=true; applyVB();
+});
+stage.addEventListener('pointerup',()=>{drag=null;stage.classList.remove('drag');});
+stage.addEventListener('dblclick',e=>{ if(!e.target.closest('.bar')) fitView(); });
+$('bFit').onclick=fitView;
+
+/* ---------------------------------------------------------------- main rebuild */
+let mode='asm', PARTS={}, playing=true, phi=0;
+function selectedIds(){ const v=$('xPart').value; return v==='all'?ORDER.filter(i=>PARTS[i]):[v]; }
+function fillPartSelect(){
+  const cur=$('xPart').value||'disc';
+  const names={disc:'Cycloidal disc',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
+  let h=''; for(const id of ORDER) if(PARTS[id]) h+=`<option value="${id}">${names[id]}</option>`;
+  h+=`<option value="all">All parts (laid out side by side)</option>`;
+  $('xPart').innerHTML=h; $('xPart').value=[...$('xPart').options].some(o=>o.value===cur)?cur:'disc';
+}
+function renderStage(){
+  const old=svgEl(); if(old) old.remove();
+  let html, b;
+  if(mode==='asm'){ html=assemblySVG(M); const L=M.houseR*1.06; b=[-L,-L,2*L,2*L]; }
+  else{
+    const ids=selectedIds(); html=svgDoc(PARTS,ids,{poly:true,cons:$('xCons').checked,preview:true});
+    const L=layout(PARTS,ids); b=[-5,-L.maxR-5,L.total+10,2*L.maxR+10];
+  }
+  stage.insertAdjacentHTML('afterbegin',html);
+  base=b; if(!userView||!vb) vb=b.slice(); applyVB();
+  REF={disc:$('g-disc'),out:$('g-out'),cam:$('g-cam')};
+  setFrame(phi);
+}
+function showInfo(m){
+  const kv=[];
+  const row=(a,b)=>kv.push(`<span>${a}</span><span>${b}</span>`);
+  row('Ratio',`−${m.ratio} : 1`);
+  row('Ring pins / lobes',`${m.N} / ${m.N-1}`);
+  row('Eccentricity e',`${f2(m.E)} mm`);
+  row('λ = e·N/R',f2(m.lambda));
+  if(m.disc){ row('Disc OD (tips)',`${f2(2*m.disc.maxR)} mm`); row('Disc root Ø',`${f2(2*m.disc.minR)} mm`); row('Max pin Ø (no undercut)',`${f2(2*(m.disc.rho-m.clr))} mm`);}
+  row('Housing OD',`${f2(2*m.houseR)} mm`);
+  row('Disc centre bore',`${f2(m.bore)} mm`);
+  row('Cam Ø',`${f2(m.camD)} mm`);
+  row('Output pin circle Ø',`${f2(2*m.ro)} mm`);
+  row('Disc output hole Ø',`${f2(m.discHoleD)} mm`);
+  $('kv').innerHTML=kv.join('');
+  const order={bad:0,warn:1,ok:2};
+  $('checks').innerHTML=m.msgs.slice().sort((a,b)=>order[a.lvl]-order[b.lvl]).map(x=>`<div class="msg"><span class="dot ${x.lvl}"></span><span>${x.t}</span></div>`).join('');
+  const T=m.thick, b=[];
+  if(m.ringType==='printed') b.push(`Ring pins: printed into the housing (no hardware)`);
+  else if(m.ringType==='dowel') b.push(`<b>${m.N}×</b> steel dowel Ø${f(m.coreD)} × ≥${f(T+8)} mm (held by the 2 retainer plates)`);
+  else{ b.push(`<b>${m.N}×</b> steel dowel Ø${f(m.coreD)} × ≥${f(T+8)} mm (held by the 2 retainer plates)`); b.push(`<b>${m.N}×</b> bronze bushing ${f(m.coreD)} × ${f(m.pinD)} × ${f(T)} (ID × OD × L)`); }
+  b.push(`<b>${m.nOut}×</b> steel dowel Ø${f(m.outD)} × ≥${f(T+6)} mm (output pins)`);
+  if(m.outBush) b.push(`<b>${m.nOut}×</b> bronze bushing ${f(m.obID)} × ${f(m.obOD)} × ${f(T)} (in the disc)`);
+  if(m.inMode==='bushing') b.push(`<b>1×</b> bronze bushing ${f(m.insID)} × ${f(m.insOD)} × ${f(T)} (disc centre)`);
+  if(m.inMode==='bearing') b.push(`<b>1×</b> ball bearing ${f(m.insID)} × ${f(m.insOD)} (disc centre)`);
+  b.push(`Input shaft Ø${f(m.shaftD)} mm`);
+  $('bom').innerHTML=b.map(x=>`<li>${x}</li>`).join('');
+  $('bomNote').textContent='Per disc. For smoother running print two discs and mount the second one on a cam turned by 180°.';
+}
+function rebuild(){
+  updateIf();
+  try{
+    M=buildModel(); PARTS=buildParts(M);
+    fillPartSelect(); showInfo(M); renderStage();
+  }catch(err){ console.error(err); $('checks').innerHTML=`<div class="msg"><span class="dot bad"></span><span>${String(err)}</span></div>`; }
+}
+let pend=false;
+function schedule(){ if(pend)return; pend=true; requestAnimationFrame(()=>{pend=false;rebuild();}); }
+
+/* ---------------------------------------------------------------- events */
+buildUI();
+document.addEventListener('input',e=>{
+  if(e.target.closest('#fields')) schedule();
+  if(e.target.id==='xCons'||e.target.id==='xPart') { if(mode==='part') schedule(); }
+});
+document.addEventListener('change',e=>{
+  const id=e.target.id;
+  if(id==='eMode'&&sel('eMode')==='manual'&&M) $('ecc').value=f(M.E);
+  if(id==='poMode'&&sel('poMode')==='manual'&&M) $('poManual').value=f(2*M.ro);
+  if(id==='brg'){const b=BEARINGS.find(x=>x[0]===e.target.value); if(b&&b[2]){$('insID').value=b[2];$('insOD').value=b[3];}}
+  if(id==='inMode'&&sel('inMode')==='bearing'){$('brg').value='custom';}
+  if(id==='insID'||id==='insOD') $('brg').value='custom';
+  if(e.target.closest('#fields')||id==='xPart'||id==='xCons') schedule();
+});
+function setMode(x){ mode=x; $('bAsm').classList.toggle('on',x==='asm'); $('bPart').classList.toggle('on',x==='part'); userView=false; renderStage(); }
+$('bAsm').onclick=()=>setMode('asm'); $('bPart').onclick=()=>setMode('part');
+$('bPlay').onclick=()=>{playing=!playing;$('bPlay').textContent=playing?'⏸':'▶';};
+$('angle').addEventListener('input',e=>{phi=parseFloat(e.target.value);playing=false;$('bPlay').textContent='▶';setFrame(phi);});
+let last=0;
+function tick(ts){
+  if(playing&&mode==='asm'){
+    const dt=last?Math.min(0.1,(ts-last)/1000):0; phi=(phi+parseFloat($('speed').value)*dt)%360;
+    $('angle').value=phi; setFrame(phi);
+  }
+  last=ts; requestAnimationFrame(tick);
+}
+
+/* downloads */
+function fname(ext){
+  const ids=selectedIds(), part=$('xPart').value==='all'?'allparts':ids[0];
+  return `cycloidal_i${M.ratio}_pcd${f(2*M.R)}_${part}.${ext}`;
+}
+function download(name,text,mime){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);
+}
+function guard(){ const bad=M.msgs.some(x=>x.lvl==='bad')&&!M.disc; if(bad){alert('The disc profile is invalid. Fix the red checks first.');return false;} return true; }
+$('bSVG').onclick=()=>{ if(!guard())return; download(fname('svg'),svgDoc(PARTS,selectedIds(),{poly:$('xPoly').checked,cons:$('xCons').checked}),'image/svg+xml'); };
+$('bDXF').onclick=()=>{ if(!guard())return; download(fname('dxf'),dxfDoc(PARTS,selectedIds(),{cons:$('xCons').checked}),'application/dxf'); };
+$('bSCAD').onclick=()=>{ if(!guard())return; download(fname('scad'),scadDoc(M,PARTS,selectedIds(),{}),'text/plain'); };
+
+// test hook (used by headless verification only)
+window.__cyc={get model(){return M;},get parts(){return PARTS;},svgDoc:o=>svgDoc(PARTS,selectedIds(),o),dxfDoc:o=>dxfDoc(PARTS,selectedIds(),o),scadDoc:()=>scadDoc(M,PARTS,selectedIds(),{})};
+
+rebuild(); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
