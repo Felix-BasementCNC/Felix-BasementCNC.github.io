@@ -482,6 +482,7 @@ function svgDoc(parts,ids,o){
 
 /* ---------------------------------------------------------------- DXF */
 function dxfDoc(parts,ids,o){
+  const f=x=>{const v=Math.round(x*1e5)/1e5; return Object.is(v,-0)?'0':String(v);};  // 5 decimals: no micro gaps between arcs / segments
   const L=layout(parts,ids);
   const colors={disc:5,housing:3,plate:2,cam:6,endplate:4};
   const layers=[]; const ents=[];
@@ -493,7 +494,7 @@ function dxfDoc(parts,ids,o){
     if(pr.t==='c') return circle(ly,pr.x+ox,pr.y,pr.r);
     if(pr.t==='p'){
       let s=g(0,'POLYLINE')+g(8,ly)+g(66,1)+g(10,0)+g(20,0)+g(30,0)+g(70,1);
-      for(const p of pr.pts) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(p[0]+ox))+g(20,f(p[1]))+g(30,0);
+      for(const p of pr.pts.concat([pr.pts[0]])) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(p[0]+ox))+g(20,f(p[1]))+g(30,0);
       return s+g(0,'SEQEND')+g(8,ly);
     }
     return pr.arcs.map(a=>g(0,'ARC')+g(8,ly)+g(10,f(a.cx+ox))+g(20,f(a.cy))+g(30,0)+g(40,f(a.r))+
