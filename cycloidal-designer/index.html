@@ -677,6 +677,8 @@ function showInfo(m){
   const Fr=4*(tOut/m.nd)*1000/(m.N*m.R), Fo=2*(tOut/m.nd)*1000/(m.nOut*m.ro), Fb=m.E>0?(tIn/m.nd)*1000/m.E:0;
   const pRing=m.ringType==='printed'?Fr/(m.pinD*Tk):Fr/(m.pinD*Tk);
   const pOut=Fo/(m.outD*(m.outBush?1:1)*Tk), pCam=Fb/(Math.max(m.insID,1)*Tk);
+  row('Motion link: cam ↔ output',`360° ↔ ${f2(-360/(m.N-1))}°`);
+  row('Motion link: cam ↔ disc (rel.)',`360° ↔ ${f2(-360*m.N/(m.N-1))}°`);
   row('Peak ring-pin force',`${f1(Fr)} N`);
   row('Output-pin force',`${f1(Fo)} N`);
   row('Eccentric bearing load',`${f1(Fb)} N`);
