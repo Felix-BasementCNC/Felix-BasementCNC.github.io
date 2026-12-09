@@ -66,6 +66,8 @@ main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:1
 .asm .steel{fill:#7d8896;stroke:#d3dae4;stroke-width:1}
 .asm .bronze{fill:rgba(205,127,50,.85);stroke:#f0b27a;stroke-width:1}
 .asm .outp{fill:rgba(86,211,100,.55);stroke:var(--out);stroke-width:1.2}
+.asm .disc2{fill:rgba(188,120,255,.22);stroke:#b88aff}
+.asm .cam2{stroke:var(--cam);stroke-width:1}
 .asm .cam{fill:rgba(242,163,58,.35);stroke:var(--cam);stroke-width:1.5}
 .asm .cons{fill:none;stroke:#556070;stroke-width:1;stroke-dasharray:4 4}
 .asm .mark{stroke:var(--acc);stroke-width:1.5;fill:none}
@@ -199,7 +201,9 @@ const SCHEMA=[
  {id:'eMode',type:'select',label:'Eccentricity',v:'auto',opts:[['auto','Auto (via λ)'],['manual','Manual']]},
  {id:'lam',label:'λ = e·N / R',v:0.6,step:.05,min:.1,max:.95,if:'eMode=auto',tip:'Shortening coefficient. Must stay below 1; 0.5–0.8 is typical. Larger λ = deeper lobes, higher torque capacity but weaker teeth.'},
  {id:'ecc',label:'Eccentricity e',unit:'mm',v:1.25,step:.05,min:.1,if:'eMode=manual'},
- {id:'thick',label:'Disc thickness',unit:'mm',v:6,step:1,min:2}
+ {id:'thick',label:'Disc thickness (each)',unit:'mm',v:6,step:1,min:2},
+ {id:'nDisc',type:'select',label:'Number of discs',v:'1',opts:[['1','1 disc'],['2','2 discs (180° apart, smoother)']],tip:'Two discs on two eccentrics turned 180° cancel the shaking force, share the load (each disc carries half) and run smoother. Costs more length and parts.'},
+ {id:'dgap',label:'Gap between discs',unit:'mm',v:1,step:.5,min:0,if:'nDisc=2',tip:'Spacer / clearance so the two discs never rub on each other.'}
 ]},
 {sec:'Motor & load',open:true,items:[
  {id:'motor',type:'select',label:'Motor',v:'n17',opts:[['custom','— custom —'],{group:'Stepper (NEMA)',items:MOTORS.filter(x=>x[7]==='s').map(x=>[x[0],x[1]+' · '+x[6]+' Nm hold'])},{group:'AC servo',items:MOTORS.filter(x=>x[7]==='v').map(x=>[x[0],x[1]])}],tip:'Fills in the shaft Ø and a usable input torque (steppers: 60 % of holding torque).'},
@@ -315,7 +319,7 @@ function buildModel(){
   m.ratio=Math.max(4,Math.round(num('ratio'))); m.N=m.ratio+1;
   m.R=num('pcd')/2; m.pinD=num('pinD'); m.Rr=m.pinD/2;
   m.clr=num('clr'); m.slide=num('slide'); m.comp=num('comp');
-  m.ppl=Math.max(12,Math.round(num('ppl'))); m.thick=num('thick');
+  m.ppl=Math.max(12,Math.round(num('ppl'))); m.thick=num('thick'); m.nd=sel('nDisc')==='2'?2:1; m.gap=m.nd===2?num('dgap'):0; m.stack=m.nd*m.thick+(m.nd-1)*m.gap;
   m.autoE=sel('eMode')==='auto';
   m.E=m.autoE?num('lam')*m.R/m.N:num('ecc');
   m.lambda=m.E*m.N/m.R;
@@ -406,19 +410,25 @@ function buildParts(m){
   if(m.disc){
     const holes=[circ(0,0,m.bore/2)];
     for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; holes.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2));}
-    P.disc={id:'disc',name:'Cycloidal disc',outer:{t:'p',pts:m.disc.pts},holes,cons:[circ(0,0,m.ro)],R:m.disc.maxR,thk:m.thick};
+    P.disc={id:'disc',name:m.nd===2?'Cycloidal disc 1 (print 1×)':'Cycloidal disc',outer:{t:'p',pts:m.disc.pts},holes,cons:[circ(0,0,m.ro)],R:m.disc.maxR,thk:m.thick};
+    if(m.nd===2){ // disc 2: same outline, output holes turned by half a lobe pitch so they line up with the same output pins
+      const dl=Math.PI/(m.N-1), h2=[circ(0,0,m.bore/2)];
+      for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut+dl; h2.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2));}
+      P.disc2={id:'disc2',name:'Cycloidal disc 2 (print 1×)',outer:{t:'p',pts:m.disc.pts},holes:h2,cons:[circ(0,0,m.ro)],R:m.disc.maxR,thk:m.thick};
+    }
   }
-  P.housing={id:'housing',name:'Housing ring',outer:circ(0,0,m.houseR),holes:m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)],cons:[circ(0,0,m.R)],R:m.houseR,thk:m.thick+2};
+  P.housing={id:'housing',name:'Housing ring',outer:circ(0,0,m.houseR),holes:m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)],cons:[circ(0,0,m.R)],R:m.houseR,thk:m.stack+2};
   const ph=[]; for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; ph.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.plateHoleD/2));}
   P.plate={id:'plate',name:'Output plate',outer:circ(0,0,m.houseR),holes:ph,cons:[circ(0,0,m.ro)],R:m.houseR,thk:4};
-  P.cam={id:'cam',name:'Eccentric cam',outer:circ(0,0,m.camD/2),holes:[circ(-m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.thick+4};
+  P.cam={id:'cam',name:m.nd===2?'Eccentric cam, lobe 1':'Eccentric cam',outer:circ(0,0,m.camD/2),holes:[circ(-m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.nd===2?m.thick+2:m.thick+4};
+  if(m.nd===2) P.cam2={id:'cam2',name:'Eccentric cam, lobe 2 (180°)',outer:circ(0,0,m.camD/2),holes:[circ(m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.thick+2+m.gap};
   if(m.ringType!=='printed'){
     const eh=[]; for(let k=0;k<m.N;k++){const a=TAU*k/m.N; eh.push(circ(m.R*Math.cos(a),m.R*Math.sin(a),m.ringHoleD/2));}
     P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
   }
   return P;
 }
-const ORDER=['disc','housing','plate','cam','endplate'];
+const ORDER=['disc','disc2','housing','plate','cam','cam2','endplate'];
 
 /* ---------------------------------------------------------------- SVG helpers */
 const circlePath=(x,y,r)=>`M${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x-r)} ${f(y)}Z`;
@@ -529,14 +539,18 @@ function assemblySVG(m){
   s+=`<path class="housing" fill-rule="evenodd" d="${housePath}"/>`;
   s+=`<g class="cons" id="cons"><circle cx="0" cy="0" r="${f(m.R)}"/><circle cx="0" cy="0" r="${f(m.E)}"/><path d="M${f(-m.E*2)} 0H${f(m.E*2)}M0 ${f(-m.E*2)}V${f(m.E*2)}"/></g>`;
   if(m.disc){
-    let d='M'+m.disc.pts.map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z';
-    d+=circlePath(0,0,m.bore/2);
-    for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; d+=circlePath(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2);}
-    s+=`<g id="g-disc"><path class="disc" fill-rule="evenodd" d="${d}"/>`;
-    if(m.outBush) for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; const x=m.ro*Math.cos(a),y=m.ro*Math.sin(a);
-      s+=`<path class="bronze" fill-rule="evenodd" d="${circlePath(x,y,m.obOD/2)+circlePath(x,y,m.obID/2)}"/>`;}
-    if(m.inMode!=='plain') s+=`<path class="${m.inMode==='bushing'?'bronze':'steel'}" fill-rule="evenodd" d="${circlePath(0,0,m.insOD/2)+circlePath(0,0,m.insID/2)}"/>`;
-    s+=`</g>`;
+    const discG=(id,cls,dl)=>{
+      let d='M'+m.disc.pts.map(p=>f(p[0])+' '+f(p[1])).join('L')+'Z';
+      d+=circlePath(0,0,m.bore/2);
+      for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut+dl; d+=circlePath(m.ro*Math.cos(a),m.ro*Math.sin(a),m.discHoleD/2);}
+      let g=`<g id="${id}"><path class="${cls}" fill-rule="evenodd" d="${d}"/>`;
+      if(m.outBush) for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut+dl; const x=m.ro*Math.cos(a),y=m.ro*Math.sin(a);
+        g+=`<path class="bronze" fill-rule="evenodd" d="${circlePath(x,y,m.obOD/2)+circlePath(x,y,m.obID/2)}"/>`;}
+      if(m.inMode!=='plain') g+=`<path class="${m.inMode==='bushing'?'bronze':'steel'}" fill-rule="evenodd" d="${circlePath(0,0,m.insOD/2)+circlePath(0,0,m.insID/2)}"/>`;
+      return g+`</g>`;
+    };
+    if(m.nd===2) s+=discG('g-disc2','disc disc2',Math.PI/(m.N-1));
+    s+=discG('g-disc','disc',0);
   }
   if(m.ringType!=='printed') for(let k=0;k<m.N;k++){
     const a=TAU*k/m.N,x=m.R*Math.cos(a),y=m.R*Math.sin(a);
@@ -547,6 +561,7 @@ function assemblySVG(m){
   for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; s+=`<circle class="outp" cx="${f(m.ro*Math.cos(a))}" cy="${f(m.ro*Math.sin(a))}" r="${f(m.outD/2)}"/>`;}
   s+=`</g>`;
   s+=`<g id="g-cam"><path class="cam" fill-rule="evenodd" d="${circlePath(m.E,0,m.camD/2)+circlePath(0,0,m.shaftHoleD/2)}"/>`+
+     (m.nd===2?`<circle class="cam2" cx="${f(-m.E)}" cy="0" r="${f(m.camD/2)}" fill="none" stroke-dasharray="1.2 1"/>`:'')+
      `<circle class="steel" cx="0" cy="0" r="${f(m.shaftD/2)}"/><path class="mark" d="M0 0L${f(m.E)} 0"/></g>`;
   return s+`</g></svg>`;
 }
@@ -555,6 +570,7 @@ function setFrame(phiDeg){
   const th=-phiDeg/(M.N-1);                       // disc/output rotation (degrees), opposite to the input
   const ph=phiDeg*D2R;
   REF.disc&&REF.disc.setAttribute('transform',`translate(${M.E*Math.cos(ph)} ${M.E*Math.sin(ph)}) rotate(${th})`);
+  REF.disc2&&REF.disc2.setAttribute('transform',`translate(${-M.E*Math.cos(ph)} ${-M.E*Math.sin(ph)}) rotate(${th-180/(M.N-1)})`);
   REF.out&&REF.out.setAttribute('transform',`rotate(${th})`);
   REF.cam&&REF.cam.setAttribute('transform',`rotate(${phiDeg})`);
   $('readout').textContent=`in ${(((phiDeg%360)+360)%360).toFixed(0)}°  →  out ${th.toFixed(1)}°`;
@@ -588,7 +604,7 @@ let mode='asm', PARTS={}, playing=true, phi=0;
 function selectedIds(){ const v=$('xPart').value; return v==='all'?ORDER.filter(i=>PARTS[i]):[v]; }
 function fillPartSelect(){
   const cur=$('xPart').value||'disc';
-  const names={disc:'Cycloidal disc',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
+  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',cam2:'Eccentric cam, lobe 2 (180°)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
   let h=''; for(const id of ORDER) if(PARTS[id]) h+=`<option value="${id}">${names[id]}</option>`;
   h+=`<option value="all">All parts (laid out side by side)</option>`;
   $('xPart').innerHTML=h; $('xPart').value=[...$('xPart').options].some(o=>o.value===cur)?cur:'disc';
@@ -603,7 +619,7 @@ function renderStage(){
   }
   stage.insertAdjacentHTML('afterbegin',html);
   base=b; if(!userView||!vb) vb=b.slice(); applyVB();
-  REF={disc:$('g-disc'),out:$('g-out'),cam:$('g-cam')};
+  REF={disc:$('g-disc'),disc2:$('g-disc2'),out:$('g-out'),cam:$('g-cam')};
   setFrame(phi);
 }
 function showInfo(m){
@@ -631,7 +647,7 @@ function showInfo(m){
   row('Output torque',`<b>${f2(tOut)} Nm</b>`);
   row('Output speed',`${f1(rpm/m.ratio)} rpm`);
   if(tTar>0) row('Motor torque needed',`${f2(tTar/(m.ratio*eta))} Nm`);
-  const Fr=4*tOut*1000/(m.N*m.R), Fo=2*tOut*1000/(m.nOut*m.ro), Fb=m.E>0?tIn*1000/m.E:0;
+  const Fr=4*(tOut/m.nd)*1000/(m.N*m.R), Fo=2*(tOut/m.nd)*1000/(m.nOut*m.ro), Fb=m.E>0?(tIn/m.nd)*1000/m.E:0;
   const pRing=m.ringType==='printed'?Fr/(m.pinD*Tk):Fr/(m.pinD*Tk);
   const pOut=Fo/(m.outD*(m.outBush?1:1)*Tk), pCam=Fb/(Math.max(m.insID,1)*Tk);
   row('Peak ring-pin force',`${f1(Fr)} N`);
@@ -646,11 +662,12 @@ function showInfo(m){
   if(tTar>0) pm(tOut>=tTar?(tOut>=1.5*tTar?'ok':'warn'):'bad',`Output torque ${f2(tOut)} Nm vs needed ${f2(tTar)} Nm → ${tOut>=1.5*tTar?'enough margin':tOut>=tTar?'only a thin margin (aim for ≥ 1.5×)':'NOT enough; raise ratio or use a stronger motor'}.`);
   if(mo&&2*m.houseR<mo[2]-0.5) pm('warn',`Housing Ø${f(2*m.houseR)} mm is smaller than the ${mo[1].split(' (')[0]} face (${mo[2]} mm).`);
   if(mo&&m.shaftD>mo[3]+0.01) pm('warn',`Input shaft Ø${f(m.shaftD)} mm is larger than the motor shaft (${mo[3]} mm).`);
+  if(m.nd===2) m.msgs.push({lvl:'ok',t:`2 discs: each carries half the torque, the shaking force cancels. Overall length of the disc stack ${f(m.stack)} mm; disc 2 has its output holes turned by ${f2(180/(m.N-1))}° so both discs use the same output pins.`});
   m.msgs.push({lvl:'ok',t:`Efficiency estimate = mesh ${Math.round(eff.mesh*100)} % × output pins ${Math.round(eff.out*100)} % × eccentric ${Math.round(eff.cam*100)} %. Rough ±10 points; real values depend on print quality, lubrication and speed.`});
   $('kv').innerHTML=kv.join('');
   const order={bad:0,warn:1,ok:2};
   $('checks').innerHTML=m.msgs.slice().sort((a,b)=>order[a.lvl]-order[b.lvl]).map(x=>`<div class="msg"><span class="dot ${x.lvl}"></span><span>${x.t}</span></div>`).join('');
-  const T=m.thick, b=[];
+  const T=m.thick, ST=m.stack, nd=m.nd, b=[];
   const bd=(have,need,extra)=>{ // stock badge
     if(have===null) return `<span class="stk ok">in stock (not counted)</span>`;
     if(have>=need) return `<span class="stk ok">${have} in stock ✓</span>`;
@@ -679,19 +696,19 @@ function showInfo(m){
   const shN=sameD?m.N+m.nOut:0;
   if(m.ringType==='printed') b.push(`Ring pins: printed into the housing (no hardware)`);
   else{
-    b.push(dowelLine(m.N,m.coreD,T+8,'ring pins, held by the 2 retainer plates',shN));
-    if(m.ringType==='sleeve') b.push(bushLine(m.N,m.coreD,m.pinD,T,'rolling sleeves on ring pins'));
+    b.push(dowelLine(m.N,m.coreD,ST+8,'ring pins, held by the 2 retainer plates',shN));
+    if(m.ringType==='sleeve') b.push(bushLine(nd*m.N,m.coreD,m.pinD,T,'rolling sleeves on ring pins'+(nd===2?', 2 per pin':'')));
   }
-  b.push(dowelLine(m.nOut,m.outD,T+6,'output pins',shN));
-  if(m.outBush) b.push(bushLine(m.nOut,m.obID,m.obOD,T,'in the disc'));
-  if(m.inMode==='bushing') b.push(bushLine(1,m.insID,m.insOD,T,'disc centre'));
+  b.push(dowelLine(m.nOut,m.outD,ST+6,'output pins',shN));
+  if(m.outBush) b.push(bushLine(nd*m.nOut,m.obID,m.obOD,T,'in the discs'));
+  if(m.inMode==='bushing') b.push(bushLine(nd,m.insID,m.insOD,T,'disc centre'));
   if(m.inMode==='bearing'){
     const h=brgHave(m.insID,m.insOD), names=BRG.filter(x=>near(x[1],m.insID)&&near(x[2],m.insOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
-    b.push(`<b>1×</b> ball bearing ${f(m.insID)} × ${f(m.insOD)} (disc centre) ${bd(h,1)}`+(names?`<span class="alt">${names}${BRG.some(x=>near(x[1],m.insID)&&near(x[2],m.insOD)&&x[3]>T)?' — wider than the disc!':''}</span>`:''));
+    b.push(`<b>${nd}×</b> ball bearing ${f(m.insID)} × ${f(m.insOD)} (disc centre) ${bd(h,nd)}`+(names?`<span class="alt">${names}${BRG.some(x=>near(x[1],m.insID)&&near(x[2],m.insOD)&&x[3]>T)?' — wider than the disc!':''}</span>`:''));
   }
   b.push(`Input shaft Ø${f(m.shaftD)} mm`);
   $('bom').innerHTML=b.map(x=>`<li>${x}</li>`).join('');
-  $('bomNote').innerHTML='Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Per disc. For smoother running print two discs and mount the second one on a cam turned by 180°.';
+  $('bomNote').innerHTML=(nd===2?'Cam: one body with two eccentrics 180° apart (export lobe 1 and lobe 2). ':'')+'Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Quantities are for the whole drive.';
 }
 function rebuild(){
   updateIf();
