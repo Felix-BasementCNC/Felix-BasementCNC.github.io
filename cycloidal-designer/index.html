@@ -472,8 +472,7 @@ function svgDoc(parts,ids,o){
   for(const {p,ox} of L.items){
     const U=p.id.toUpperCase();
     s+=`<g id="${U}">\n`;
-    s+=`<g id="${U}_OUTLINE">${primSVG(p.outer,ox,o.poly)}${(p.extra||[]).map(x=>primSVG(x,ox,o.poly)).join('')}</g>\n`;
-    s+=`<g id="${U}_HOLES">${p.holes.map(h=>primSVG(h,ox,o.poly)).join('')}</g>\n`;
+    s+=primSVG(p.outer,ox,o.poly)+(p.extra||[]).map(x=>primSVG(x,ox,o.poly)).join('')+p.holes.map(h=>primSVG(h,ox,o.poly)).join('')+'\n';
     if(o.cons&&p.cons.length) s+=`<g id="${U}_CONSTRUCTION" stroke-dasharray="1.5 1.5">${p.cons.map(c=>primSVG(c,ox,false)).join('')}</g>\n`;
     s+=`</g>\n`;
   }
@@ -502,8 +501,8 @@ function dxfDoc(parts,ids,o){
   };
   for(const {p,ox} of L.items){
     const U=p.id.toUpperCase(), c=colors[p.id]||7;
-    ents.push(prim(lay(U+'_OUTLINE',c),p.outer,ox)); for(const x of (p.extra||[])) ents.push(prim(lay(U+'_OUTLINE',c),x,ox));
-    for(const h of p.holes) ents.push(prim(lay(U+'_HOLES',1),h,ox));
+    ents.push(prim(lay(U,c),p.outer,ox)); for(const x of (p.extra||[])) ents.push(prim(lay(U,c),x,ox));
+    for(const h of p.holes) ents.push(prim(lay(U,c),h,ox));
     if(o.cons) for(const k of p.cons) ents.push(prim(lay('CONSTRUCTION',8),k,ox));
   }
   let s=g(0,'SECTION')+g(2,'HEADER')+g(9,'$ACADVER')+g(1,'AC1009')+g(9,'$INSUNITS')+g(70,4)+g(0,'ENDSEC');
