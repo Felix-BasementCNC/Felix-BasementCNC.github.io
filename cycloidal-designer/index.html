@@ -172,6 +172,25 @@ function brgOpts(){
     {group:'Standard sizes (not in stock)',items:std}];
 }
 
+/* ---------------------------------------------------------------- motors
+   [id, label, face mm, shaft Ø, pilot Ø, bolt spacing, torque Nm, kind]  kind: s = stepper (torque = holding), v = servo (torque = rated) */
+const MOTORS=[
+ ['n8','NEMA 8 (20 mm)',20,4,15,16,0.03,'s'],
+ ['n11','NEMA 11 (28 mm)',28,5,22,23,0.10,'s'],
+ ['n14','NEMA 14 (35 mm)',35,5,22,26,0.20,'s'],
+ ['n16','NEMA 16 (39 mm)',39,5,22,31,0.28,'s'],
+ ['n17','NEMA 17 (42 mm, 40 mm body)',42.3,5,22,31,0.45,'s'],
+ ['n17l','NEMA 17 long (42 mm, 48–60 mm body)',42.3,5,22,31,0.65,'s'],
+ ['n23','NEMA 23 (57 mm, 56 mm body)',56.4,6.35,38.1,47.1,1.26,'s'],
+ ['n23l','NEMA 23 long (57 mm, 76–112 mm body)',56.4,8,38.1,47.1,3.0,'s'],
+ ['n34','NEMA 34 (86 mm, 66 mm body)',86,14,73,69.6,4.5,'s'],
+ ['n34l','NEMA 34 long (86 mm, 118 mm body)',86,14,73,69.6,8.5,'s'],
+ ['sv60','AC servo 60 mm, 400 W (1.27 Nm rated)',60,14,50,70,1.27,'v'],
+ ['sv80','AC servo 80 mm, 750 W (2.4 Nm rated)',80,19,70,90,2.4,'v']
+];
+const PRINT_MAT=[['pla','PLA',20],['petg','PETG',12],['abs','ABS / ASA',12],['pa','PA / nylon (CF)',25],['resin','Resin (tough)',20]];
+const motorOf=id=>MOTORS.find(x=>x[0]===id);
+
 const SCHEMA=[
 {sec:'Size & ratio',open:true,items:[
  {id:'ratio',label:'Reduction ratio  i : 1',v:11,step:1,min:4,tip:'Single disc: i = N − 1 (N ring pins, N − 1 disc lobes). The output turns opposite to the input.'},
@@ -181,6 +200,13 @@ const SCHEMA=[
  {id:'lam',label:'λ = e·N / R',v:0.6,step:.05,min:.1,max:.95,if:'eMode=auto',tip:'Shortening coefficient. Must stay below 1; 0.5–0.8 is typical. Larger λ = deeper lobes, higher torque capacity but weaker teeth.'},
  {id:'ecc',label:'Eccentricity e',unit:'mm',v:1.25,step:.05,min:.1,if:'eMode=manual'},
  {id:'thick',label:'Disc thickness',unit:'mm',v:6,step:1,min:2}
+]},
+{sec:'Motor & load',open:true,items:[
+ {id:'motor',type:'select',label:'Motor',v:'n17',opts:[['custom','— custom —'],{group:'Stepper (NEMA)',items:MOTORS.filter(x=>x[7]==='s').map(x=>[x[0],x[1]+' · '+x[6]+' Nm hold'])},{group:'AC servo',items:MOTORS.filter(x=>x[7]==='v').map(x=>[x[0],x[1]])}],tip:'Fills in the shaft Ø and a usable input torque (steppers: 60 % of holding torque).'},
+ {id:'tIn',label:'Input torque (motor)',unit:'Nm',v:0.27,step:.01,min:0,tip:'Torque the motor really delivers at your speed. A stepper only gives roughly 40–70 % of its holding torque while turning.'},
+ {id:'rpmIn',label:'Input speed',unit:'rpm',v:300,step:50,min:0},
+ {id:'tTarget',label:'Needed output torque (optional)',unit:'Nm',v:0,step:.5,min:0,tip:'Enter the torque your load needs; the tool then tells you the motor torque required and whether you have enough.'},
+ {id:'printMat',type:'select',label:'Printed disc material',v:'pla',opts:PRINT_MAT.map(x=>[x[0],x[1]]),tip:'Used for the allowable contact pressure check (rule of thumb values).'}
 ]},
 {sec:'Ring pins (housing)',open:true,items:[
  {id:'ringType',type:'select',label:'Ring pin type',v:'sleeve',opts:[['printed','Printed bumps (no metal)'],['dowel','Steel dowel pins'],['sleeve','Dowel + bronze sleeve (rolling)']],tip:'Dowels: pressed into half-round grooves of the housing. Sleeve: the bronze bushing rolls on the dowel, so the disc never slides on the pin.'},
@@ -593,6 +619,34 @@ function showInfo(m){
   row('Cam Ø',`${f2(m.camD)} mm`);
   row('Output pin circle Ø',`${f2(2*m.ro)} mm`);
   row('Disc output hole Ø',`${f2(m.discHoleD)} mm`);
+  /* --- torque, efficiency and load estimate --- */
+  const mo=motorOf(sel('motor')), tIn=num('tIn'), rpm=num('rpmIn'), tTar=num('tTarget');
+  const eff={mesh:m.ringType==='sleeve'?0.96:m.ringType==='dowel'?0.88:0.80, out:m.outBush?0.97:0.93, cam:m.inMode==='bearing'?0.99:m.inMode==='bushing'?0.97:0.92};
+  const eta=eff.mesh*eff.out*eff.cam, tOut=tIn*m.ratio*eta;
+  const Tk=m.thick;
+  const mat=PRINT_MAT.find(x=>x[0]===sel('printMat'));
+  m.eta=eta; m.tOut=tOut;
+  row('Efficiency (est.)',`${Math.round(eta*100)} %`);
+  row('Output torque',`<b>${f2(tOut)} Nm</b>`);
+  row('Output speed',`${f1(rpm/m.ratio)} rpm`);
+  if(tTar>0) row('Motor torque needed',`${f2(tTar/(m.ratio*eta))} Nm`);
+  const Fr=4*tOut*1000/(m.N*m.R), Fo=2*tOut*1000/(m.nOut*m.ro), Fb=m.E>0?tIn*1000/m.E:0;
+  const pRing=m.ringType==='printed'?Fr/(m.pinD*Tk):Fr/(m.pinD*Tk);
+  const pOut=Fo/(m.outD*(m.outBush?1:1)*Tk), pCam=Fb/(Math.max(m.insID,1)*Tk);
+  row('Peak ring-pin force',`${f1(Fr)} N`);
+  row('Output-pin force',`${f1(Fo)} N`);
+  row('Eccentric bearing load',`${f1(Fb)} N`);
+  const f1=x=>(+x).toFixed(1);
+  const lvl=(p,lim)=>p>lim?'bad':p>0.7*lim?'warn':'ok';
+  const pm=(a,b)=>m.msgs.push({lvl:a,t:b});
+  pm(lvl(pRing,mat[2]),`Ring-pin contact pressure on the printed disc: ${f1(pRing)} MPa (rule of thumb limit ${mat[2]} MPa for ${mat[1]}).`);
+  pm(lvl(pOut,m.outBush?30:mat[2]),`Output-pin pressure on the ${m.outBush?'bronze bushing':'printed disc hole'}: ${f1(pOut)} MPa (limit ≈ ${m.outBush?30:mat[2]} MPa).`);
+  if(m.inMode==='plain') pm(lvl(pCam,mat[2]/2),`Plain cam pressure in the printed bore: ${f1(pCam)} MPa (limit ≈ ${mat[2]/2} MPa, it also rubs, so keep it low).`);
+  else if(m.inMode==='bushing') pm(lvl(pCam,10),`Cam pressure on the bronze bushing: ${f1(pCam)} MPa (limit ≈ 10 MPa).`);
+  if(tTar>0) pm(tOut>=tTar?(tOut>=1.5*tTar?'ok':'warn'):'bad',`Output torque ${f2(tOut)} Nm vs needed ${f2(tTar)} Nm → ${tOut>=1.5*tTar?'enough margin':tOut>=tTar?'only a thin margin (aim for ≥ 1.5×)':'NOT enough; raise ratio or use a stronger motor'}.`);
+  if(mo&&2*m.houseR<mo[2]-0.5) pm('warn',`Housing Ø${f(2*m.houseR)} mm is smaller than the ${mo[1].split(' (')[0]} face (${mo[2]} mm).`);
+  if(mo&&m.shaftD>mo[3]+0.01) pm('warn',`Input shaft Ø${f(m.shaftD)} mm is larger than the motor shaft (${mo[3]} mm).`);
+  m.msgs.push({lvl:'ok',t:`Efficiency estimate = mesh ${Math.round(eff.mesh*100)} % × output pins ${Math.round(eff.out*100)} % × eccentric ${Math.round(eff.cam*100)} %. Rough ±10 points; real values depend on print quality, lubrication and speed.`});
   $('kv').innerHTML=kv.join('');
   const order={bad:0,warn:1,ok:2};
   $('checks').innerHTML=m.msgs.slice().sort((a,b)=>order[a.lvl]-order[b.lvl]).map(x=>`<div class="msg"><span class="dot ${x.lvl}"></span><span>${x.t}</span></div>`).join('');
@@ -660,6 +714,8 @@ document.addEventListener('change',e=>{
   if(id==='eMode'&&sel('eMode')==='manual'&&M) $('ecc').value=f(M.E);
   if(id==='poMode'&&sel('poMode')==='manual'&&M) $('poManual').value=f(2*M.ro);
   const setv=(k,v)=>{$(k).value=v;};
+  if(id==='motor'){const x=motorOf(e.target.value); if(x){setv('shaftD',x[3]); setv('tIn',+(x[7]==='s'?0.6*x[6]:x[6]).toFixed(3));}}
+  if(id==='shaftD'||id==='tIn') {} 
   if(id==='brg'){const v=e.target.value; let b=null;
     if(v[0]==='g'){const x=BRG[+v.slice(1)]; b=[x[1],x[2]];}
     else if(v[0]==='s'){const x=BEARINGS.find(y=>y[0]===v.slice(1)); b=[x[2],x[3]];}
