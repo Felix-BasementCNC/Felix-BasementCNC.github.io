@@ -420,15 +420,17 @@ function buildParts(m){
   P.housing={id:'housing',name:'Housing ring',outer:circ(0,0,m.houseR),holes:m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)],cons:[circ(0,0,m.R)],R:m.houseR,thk:m.stack+2};
   const ph=[]; for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; ph.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.plateHoleD/2));}
   P.plate={id:'plate',name:'Output plate',outer:circ(0,0,m.houseR),holes:ph,cons:[circ(0,0,m.ro)],R:m.houseR,thk:4};
-  P.cam={id:'cam',name:m.nd===2?'Eccentric cam, lobe 1':'Eccentric cam',outer:circ(0,0,m.camD/2),holes:[circ(-m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.nd===2?m.thick+2:m.thick+4};
-  if(m.nd===2) P.cam2={id:'cam2',name:'Eccentric cam, lobe 2 (180°)',outer:circ(0,0,m.camD/2),holes:[circ(m.E,0,m.shaftHoleD/2)],cons:[],R:m.camD/2,thk:m.thick+2+m.gap};
+  // eccentric cam: ONE sketch, shaft hole on the axis; lobe circle(s) at +e (and −e for the 2nd disc)
+  P.cam={id:'cam',name:m.nd===2?'Eccentric cam (2 lobes, one sketch)':'Eccentric cam',outer:circ(m.E,0,m.camD/2),extra:m.nd===2?[circ(-m.E,0,m.camD/2)]:[],
+    holes:[circ(0,0,m.shaftHoleD/2)],cons:[],R:m.camD/2+m.E,thk:m.nd===2?2*m.thick+m.gap+4:m.thick+4,
+    lobes:m.nd===2?{T:m.thick,gap:m.gap,hub:Math.max(m.shaftHoleD/2+0.8,m.camD/2-m.E),end:2}:null};
   if(m.ringType!=='printed'){
     const eh=[]; for(let k=0;k<m.N;k++){const a=TAU*k/m.N; eh.push(circ(m.R*Math.cos(a),m.R*Math.sin(a),m.ringHoleD/2));}
     P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
   }
   return P;
 }
-const ORDER=['disc','disc2','housing','plate','cam','cam2','endplate'];
+const ORDER=['disc','disc2','housing','plate','cam','endplate'];
 
 /* ---------------------------------------------------------------- SVG helpers */
 const circlePath=(x,y,r)=>`M${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x-r)} ${f(y)}Z`;
@@ -470,7 +472,7 @@ function svgDoc(parts,ids,o){
   for(const {p,ox} of L.items){
     const U=p.id.toUpperCase();
     s+=`<g id="${U}">\n`;
-    s+=`<g id="${U}_OUTLINE">${primSVG(p.outer,ox,o.poly)}</g>\n`;
+    s+=`<g id="${U}_OUTLINE">${primSVG(p.outer,ox,o.poly)}${(p.extra||[]).map(x=>primSVG(x,ox,o.poly)).join('')}</g>\n`;
     s+=`<g id="${U}_HOLES">${p.holes.map(h=>primSVG(h,ox,o.poly)).join('')}</g>\n`;
     if(o.cons&&p.cons.length) s+=`<g id="${U}_CONSTRUCTION" stroke-dasharray="1.5 1.5">${p.cons.map(c=>primSVG(c,ox,false)).join('')}</g>\n`;
     s+=`</g>\n`;
@@ -500,7 +502,7 @@ function dxfDoc(parts,ids,o){
   };
   for(const {p,ox} of L.items){
     const U=p.id.toUpperCase(), c=colors[p.id]||7;
-    ents.push(prim(lay(U+'_OUTLINE',c),p.outer,ox));
+    ents.push(prim(lay(U+'_OUTLINE',c),p.outer,ox)); for(const x of (p.extra||[])) ents.push(prim(lay(U+'_OUTLINE',c),x,ox));
     for(const h of p.holes) ents.push(prim(lay(U+'_HOLES',1),h,ox));
     if(o.cons) for(const k of p.cons) ents.push(prim(lay('CONSTRUCTION',8),k,ox));
   }
@@ -524,6 +526,13 @@ function scadDoc(m,parts,ids,o){
   for(const {p} of L.items) s+=`${p.id}_t = ${f(p.thk)};\n`;
   s+='\n';
   for(const {p} of L.items){
+    if(p.lobes){ const q=p.lobes, ex=(p.extra||[]).map(x=>sh(x)).join(' ');
+      s+=`module ${p.id}_2d() {\n  difference() {\n    union() { ${sh(p.outer)} ${ex} }\n`+p.holes.map(h=>`    ${sh(h)}\n`).join('')+`  }\n}\n`+
+         `// two eccentric lobes 180° apart, joined by a hub\nmodule ${p.id}() {\n  e=${f(Math.abs(p.outer.x))}; T=${f(q.T)}; gap=${f(q.gap)}; end=${f(q.end)};\n`+
+         `  difference() {\n    union() {\n      translate([0,0,0]) cylinder(r=${f(q.hub)}, h=end+T+gap+T+end);\n`+
+         `      translate([0,0,end]) linear_extrude(height=T) ${sh(p.outer)}\n      translate([0,0,end+T+gap]) linear_extrude(height=T) ${sh(p.extra[0])}\n    }\n`+
+         `    translate([0,0,-1]) cylinder(r=${f(p.holes[0].r)}, h=${p.id}_t+2);\n  }\n}\n\n`;
+    } else
     s+=`module ${p.id}_2d() {\n  difference() {\n    ${sh(p.outer)}\n`+p.holes.map(h=>`    ${sh(h)}\n`).join('')+`  }\n}\nmodule ${p.id}() { linear_extrude(height=${p.id}_t) ${p.id}_2d(); }\n\n`;
   }
   for(const {p,ox} of L.items) s+=`translate([${f(ox)},0,0]) ${p.id}();\n`;
@@ -604,7 +613,7 @@ let mode='asm', PARTS={}, playing=true, phi=0;
 function selectedIds(){ const v=$('xPart').value; return v==='all'?ORDER.filter(i=>PARTS[i]):[v]; }
 function fillPartSelect(){
   const cur=$('xPart').value||'disc';
-  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',cam2:'Eccentric cam, lobe 2 (180°)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
+  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
   let h=''; for(const id of ORDER) if(PARTS[id]) h+=`<option value="${id}">${names[id]}</option>`;
   h+=`<option value="all">All parts (laid out side by side)</option>`;
   $('xPart').innerHTML=h; $('xPart').value=[...$('xPart').options].some(o=>o.value===cur)?cur:'disc';
@@ -708,7 +717,7 @@ function showInfo(m){
   }
   b.push(`Input shaft Ø${f(m.shaftD)} mm`);
   $('bom').innerHTML=b.map(x=>`<li>${x}</li>`).join('');
-  $('bomNote').innerHTML=(nd===2?'Cam: one body with two eccentrics 180° apart (export lobe 1 and lobe 2). ':'')+'Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Quantities are for the whole drive.';
+  $('bomNote').innerHTML=(nd===2?'Cam: one part with two eccentric lobes 180° apart, exported as one sketch (both lobe circles + shaft hole). ':'')+'Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Quantities are for the whole drive.';
 }
 function rebuild(){
   updateIf();
