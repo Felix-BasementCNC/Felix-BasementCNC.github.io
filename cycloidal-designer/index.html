@@ -868,6 +868,7 @@ $('bSCAD').onclick=()=>{ if(!guard())return; download(fname('scad'),scadDoc(M,PA
 // test hook (used by headless verification only)
 window.__cyc={get model(){return M;},get parts(){return PARTS;},svgDoc:o=>svgDoc(PARTS,selectedIds(),o),dxfDoc:o=>dxfDoc(PARTS,selectedIds(),o),scadDoc:o=>scadDoc(M,PARTS,selectedIds(),o||{})};
 
+$("bPreset").onclick(); /* start with the 42 x 42 NEMA 17 design */
 rebuild(); requestAnimationFrame(tick);
 })();
 </script>
