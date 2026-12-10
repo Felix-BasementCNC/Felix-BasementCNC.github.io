@@ -87,6 +87,7 @@ main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:1
   <h1>Cycloidal Drive Designer</h1>
   <div class="sub">Single-stage cycloidal reducer for 3D-printed builds · all dimensions in mm</div>
 
+  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
   <details open id="exportBox">
     <summary>Export to CAD</summary>
     <div class="body">
@@ -218,7 +219,10 @@ const SCHEMA=[
  {id:'ringStock',type:'select',label:'Pick ring pin from my stock',v:'',opts:[['','— choose from stock —'],{group:'Dowel pins (steel / brass)',items:dowelOpts(false)[0].items},{group:'Bronze bushings (rolling sleeve)',items:bushOpts()}],tip:'Sets the pin type and diameters from parts you already own.'},
  {id:'coreD',label:'Dowel Ø inside sleeve',unit:'mm',v:3,step:.5,min:1,if:'ringType=sleeve',tip:'Sleeve ID = this dowel Ø; sleeve OD = “Ring pin Ø” above.'},
  {id:'embed',label:'Bump embedding',unit:'×r',v:0.5,step:.05,min:.2,max:.9,if:'ringType=printed',tip:'How far the printed bump sticks out of the wall (fraction of pin radius). Smaller = more material at the base.'},
- {id:'wall',label:'Housing wall outside pins',unit:'mm',v:6,step:.5,min:1}
+ {id:'houseShape',type:'select',label:'Housing outline',v:'round',opts:[['round','Round ring'],['square','Square motor flange (size, pilot and 4 screws from the motor)']],tip:'Square: the housing and the retainer plates get the motor face size (42 × 42 mm for a NEMA 17) and the 4 motor screw holes, so the drive bolts straight onto the motor. The motor-side plate also gets the pilot hole.'},
+ {id:'mScrewD',label:'Motor screw hole Ø',unit:'mm',v:3.4,step:.1,min:1,if:'houseShape=square',tip:'M3 clearance. These holes are drilled through the housing and both retainer plates.'},
+ {id:'mCorner',label:'Flange corner radius',unit:'mm',v:3,step:.5,min:0,if:'houseShape=square'},
+ {id:'wall',label:'Housing wall outside pins',unit:'mm',v:6,step:.5,min:1,if:'houseShape=round'}
 ]},
 {sec:'Output pins',open:true,items:[
  {id:'nOut',label:'Number of output pins',v:6,step:1,min:3},
@@ -349,6 +353,13 @@ function buildModel(){
   else if(m.ringType==='dowel'){ m.Rb=Math.max(m.R,ext); m.rp=m.ringHoleD/2; }
   else { m.Rb=Math.max(m.R,ext); m.rp=m.Rr+0.25; }
   m.houseR=(m.ringType==='printed'?m.Rb:Math.max(m.Rb,m.R+m.rp))+m.wall;
+  m.sq=sel('houseShape')==='square';
+  m.cav=m.ringType==='printed'?m.Rb:Math.max(m.Rb,m.R+m.rp);
+  if(m.sq){
+    const mo=motorOf(sel('motor'));
+    m.sqS=mo?Math.round(mo[2]):42; m.sqSp=mo?mo[5]:31; m.sqCr=num('mCorner'); m.screwD=num('mScrewD'); m.pilotD=(mo?mo[4]:22)+0.4;
+    m.houseR=m.sqS*Math.SQRT1_2;                      // half diagonal, used as the extent of the part
+  }
   m.chain=boreChain(m.N,m.R,m.Rb,m.rp,m.ringType==='printed');
   m.chord=2*m.R*Math.sin(Math.PI/m.N);
 
@@ -370,11 +381,18 @@ function buildModel(){
   m.holeGap=2*m.ro*Math.sin(Math.PI/m.nOut)-m.discHoleD;
   m.minR=minR; m.maxR=maxR;
   m.pbID=num('pbID'); m.pbOD=num('pbOD'); m.pbW=num('pbW'); m.pbSeatD=m.pbOD+m.comp;
-  m.plateR=Math.min(m.houseR,m.ro+m.plateHoleD/2+num('plateWall'));
+  m.plateR=Math.min(m.sq?m.sqS/2-0.5:m.houseR,m.ro+m.plateHoleD/2+num('plateWall'));
   m.plateThk=Math.max(4,m.pbW+1);
   m.plateRimIn=(m.ro-m.plateHoleD/2)-m.pbSeatD/2;
 
   /* checks */
+  if(m.sq){
+    const rs=m.sqSp*Math.SQRT1_2, gs=rs-m.screwD/2-m.cav, gf=m.sqS/2-m.cav;
+    if(gs<0.6) add('bad',`Square housing: only ${f2(gs)} mm of material between the pin bore and the motor screw holes. Use a smaller pin circle, a thinner pin or a smaller disc.`);
+    else if(gs<1.2) add('warn',`Square housing: ${f2(gs)} mm of material between the pin bore and the motor screw holes.`);
+    else add('ok',`Square housing ${f(m.sqS)} × ${f(m.sqS)} mm: ${f2(gs)} mm of material to the screw holes, ${f2(gf)} mm at the flats.`);
+    if(gf<1.2) add(gf<0.6?'bad':'warn',`Only ${f2(gf)} mm of wall at the flats of the square housing.`);
+  }
   if(!m.valid){
     if(m.lambda>=0.999) add('bad',`λ = e·N/R = ${f2(m.lambda)} ≥ 1: the profile degenerates. Lower e or λ, or use a bigger pin circle.`);
     else add('bad','Check inputs: pin circle must be larger than the pin, e > 0.');
@@ -430,7 +448,9 @@ function buildParts(m){
       P.disc2={id:'disc2',name:'Cycloidal disc 2 (print 1×)',outer:{t:'p',pts:m.disc.pts},holes:h2,cons:[circ(0,0,m.ro)],R:m.disc.maxR,thk:m.thick};
     }
   }
-  P.housing={id:'housing',name:'Housing ring',outer:circ(0,0,m.houseR),holes:m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)],cons:[circ(0,0,m.R)],R:m.houseR,thk:m.stack+2};
+  const sqOuter=()=>({t:'r',s:m.sqS,cr:m.sqCr});
+  const sqHoles=()=>{const h=m.sqSp/2; return [[-h,-h],[h,-h],[h,h],[-h,h]].map(q=>circ(q[0],q[1],m.screwD/2));};
+  P.housing={id:'housing',name:m.sq?'Housing (square flange)':'Housing ring',outer:m.sq?sqOuter():circ(0,0,m.houseR),holes:(m.chain?[{t:'a',arcs:m.chain}]:[circ(0,0,m.R)]).concat(m.sq?sqHoles():[]),cons:[circ(0,0,m.R)],R:m.houseR,thk:m.stack+2};
   const ph=[]; for(let k=0;k<m.nOut;k++){const a=TAU*k/m.nOut; ph.push(circ(m.ro*Math.cos(a),m.ro*Math.sin(a),m.plateHoleD/2));}
   ph.push(circ(0,0,m.pbSeatD/2));
   P.plate={id:'plate',name:'Output plate',outer:circ(0,0,m.plateR),holes:ph,cons:[circ(0,0,m.ro)],R:m.plateR,thk:m.plateThk};
@@ -440,11 +460,16 @@ function buildParts(m){
     lobes:m.nd===2?{T:m.thick,gap:m.gap,hub:Math.max(m.shaftHoleD/2+0.8,m.camD/2-m.E),end:2}:null};
   if(m.ringType!=='printed'){
     const eh=[]; for(let k=0;k<m.N;k++){const a=TAU*k/m.N; eh.push(circ(m.R*Math.cos(a),m.R*Math.sin(a),m.ringHoleD/2));}
-    eh.push(circ(0,0,m.plateShaftD/2)); P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
+    const eh0=eh.slice();
+    eh.push(circ(0,0,m.plateShaftD/2));
+    if(m.sq){
+      P.endplate={id:'endplate',name:'Pin retainer plate (top, print 1×)',outer:sqOuter(),holes:eh.concat(sqHoles()),cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
+      P.mount={id:'mount',name:'Motor mount plate (pin retainer + pilot hole, print 1×)',outer:sqOuter(),holes:eh0.concat([circ(0,0,m.pilotD/2)],sqHoles()),cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
+    } else P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
   }
   return P;
 }
-const ORDER=['disc','disc2','housing','plate','cam','endplate'];
+const ORDER=['disc','disc2','housing','plate','cam','mount','endplate'];
 
 /* ---------------------------------------------------------------- SVG helpers */
 const circlePath=(x,y,r)=>`M${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x-r)} ${f(y)}Z`;
@@ -469,7 +494,14 @@ function bezPath(pts,ox){
   }
   return d+'Z';
 }
+function rrPath(s,cr,ox){
+  const h=s/2, r=Math.min(cr,h-0.01), o=ox||0;
+  if(r<=0.001) return `M${f(-h+o)} ${f(-h)}H${f(h+o)}V${f(h)}H${f(-h+o)}Z`;
+  const A=`A${f(r)} ${f(r)} 0 0 1 `;
+  return `M${f(-h+r+o)} ${f(-h)}H${f(h-r+o)}${A}${f(h+o)} ${f(-h+r)}V${f(h-r)}${A}${f(h-r+o)} ${f(h)}H${f(-h+r+o)}${A}${f(-h+o)} ${f(h-r)}V${f(-h+r)}${A}${f(-h+r+o)} ${f(-h)}Z`;
+}
 function primSVG(pr,ox,poly){
+  if(pr.t==='r') return `<path d="${rrPath(pr.s,pr.cr,ox)}"/>`;
   if(pr.t==='c') return `<circle cx="${f(pr.x+ox)}" cy="${f(-pr.y)}" r="${f(pr.r)}"/>`;
   if(pr.t==='p') return `<path d="${poly?polyPath(pr.pts,ox):bezPath(pr.pts,ox)}"/>`;
   return `<path d="${chainPath(pr.arcs,ox,true)}"/>`;
@@ -500,7 +532,7 @@ function svgDoc(parts,ids,o){
 function dxfDoc(parts,ids,o){
   const L=layout(parts,ids,o.center);
   const f=x=>{const v=Math.round(x*1e5)/1e5; return Object.is(v,-0)?'0':String(v);};  // 5 decimals: no micro gaps between arcs / segments
-  const colors={disc:5,housing:3,plate:2,cam:6,endplate:4};
+  const colors={disc:5,housing:3,plate:2,cam:6,endplate:4,mount:1};
   const layers=[]; const ents=[];
   const lay=(n,c)=>{ if(!layers.find(l=>l[0]===n)) layers.push([n,c]); return n; };
   const g=(c,v)=>`${c}\n${v}\n`;
@@ -508,6 +540,14 @@ function dxfDoc(parts,ids,o){
   const deg=a=>{let d=a/D2R%360; if(d<0)d+=360; return f(d);};
   const prim=(ly,pr,ox)=>{
     if(pr.t==='c') return circle(ly,pr.x+ox,pr.y,pr.r);
+    if(pr.t==='r'){
+      const h=pr.s/2, r=Math.min(pr.cr,h-0.01), bl=Math.tan(Math.PI/8);
+      const V=(x,y,b)=>g(0,'VERTEX')+g(8,ly)+g(10,f(x+ox))+g(20,f(y))+g(30,0)+(b?g(42,f(b)):'');
+      let s=g(0,'POLYLINE')+g(8,ly)+g(66,1)+g(10,0)+g(20,0)+g(30,0)+g(70,1);
+      if(r<=0.001) s+=V(-h,-h)+V(h,-h)+V(h,h)+V(-h,h);
+      else s+=V(-h+r,-h,0)+V(h-r,-h,bl)+V(h,-h+r,0)+V(h,h-r,bl)+V(h-r,h,0)+V(-h+r,h,bl)+V(-h,h-r,0)+V(-h,-h+r,bl);
+      return s+g(0,'SEQEND')+g(8,ly);
+    }
     if(pr.t==='p'){
       let s=g(0,'POLYLINE')+g(8,ly)+g(66,1)+g(10,0)+g(20,0)+g(30,0)+g(70,1);
       for(const p of pr.pts.concat([pr.pts[0]])) s+=g(0,'VERTEX')+g(8,ly)+g(10,f(p[0]+ox))+g(20,f(p[1]))+g(30,0);
@@ -539,7 +579,7 @@ function scadDoc(m,parts,ids,o){
   const L=layout(parts,ids,o.center);
   const arcPts=arcs=>{const pts=[]; for(const a of arcs){const n=Math.max(2,Math.ceil(Math.abs(a.a1-a.a0)/(3*D2R))); for(let i=0;i<n;i++){const t=a.a0+(a.a1-a.a0)*i/n; pts.push([a.cx+a.r*Math.cos(t),a.cy+a.r*Math.sin(t)]);}} return pts;};
   const poly=pts=>`polygon(points=[${pts.map(p=>`[${f(p[0])},${f(p[1])}]`).join(',')}]);`;
-  const sh=pr=>pr.t==='c'?`translate([${f(pr.x)},${f(pr.y)}]) circle(r=${f(pr.r)});`:pr.t==='p'?poly(pr.pts):poly(arcPts(pr.arcs));
+  const sh=pr=>pr.t==='r'?(pr.cr>0.001?`offset(r=${f(pr.cr)}) square(${f(pr.s-2*pr.cr)},center=true);`:`square(${f(pr.s)},center=true);`):pr.t==='c'?`translate([${f(pr.x)},${f(pr.y)}]) circle(r=${f(pr.r)});`:pr.t==='p'?poly(pr.pts):poly(arcPts(pr.arcs));
   let s=`// Cycloidal drive: ratio ${m.ratio}:1, ${m.N} ring pins, ${m.N-1} lobes, e = ${f2(m.E)} mm, pin circle Ø ${f(2*m.R)} mm\n// generated by Cycloidal Drive Designer, all units mm\n$fn=96;\n`;
   for(const {p} of L.items) s+=`${p.id}_t = ${f(p.thk)};\n`;
   s+='\n';
@@ -562,7 +602,8 @@ let REF={}, M=null;
 function assemblySVG(m){
   const Lx=m.houseR*1.06;
   let s=`<svg xmlns="http://www.w3.org/2000/svg" class="asm" viewBox="${f(-Lx)} ${f(-Lx)} ${f(2*Lx)} ${f(2*Lx)}"><g transform="scale(1,-1)">`;
-  const housePath=circlePath(0,0,m.houseR)+(m.chain?chainPath(m.chain,0,false):circlePath(0,0,m.R));
+  let housePath=(m.sq?rrPath(m.sqS,m.sqCr,0):circlePath(0,0,m.houseR))+(m.chain?chainPath(m.chain,0,false):circlePath(0,0,m.R));
+  if(m.sq){const h=m.sqSp/2; for(const q of [[-h,-h],[h,-h],[h,h],[-h,h]]) housePath+=circlePath(q[0],q[1],m.screwD/2);}
   s+=`<path class="housing" fill-rule="evenodd" d="${housePath}"/>`;
   s+=`<g class="cons" id="cons"><circle cx="0" cy="0" r="${f(m.R)}"/><circle cx="0" cy="0" r="${f(m.E)}"/><path d="M${f(-m.E*2)} 0H${f(m.E*2)}M0 ${f(-m.E*2)}V${f(m.E*2)}"/></g>`;
   if(m.disc){
@@ -631,7 +672,7 @@ let mode='asm', PARTS={}, playing=true, phi=0;
 function selectedIds(){ const v=$('xPart').value; return v==='all'?ORDER.filter(i=>PARTS[i]):[v]; }
 function fillPartSelect(){
   const cur=$('xPart').value||'disc';
-  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:'Pin retainer plate (needs 2×)'};
+  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:M&&M.sq?'Pin retainer plate (top)':'Pin retainer plate (needs 2×)',mount:'Motor mount plate (pilot hole)'};
   let h=''; for(const id of ORDER) if(PARTS[id]) h+=`<option value="${id}">${names[id]}</option>`;
   h+=`<option value="all">All parts (laid out side by side)</option>`;
   $('xPart').innerHTML=h; $('xPart').value=[...$('xPart').options].some(o=>o.value===cur)?cur:'disc';
@@ -657,7 +698,7 @@ function showInfo(m){
   row('Eccentricity e',`${f2(m.E)} mm`);
   row('λ = e·N/R',f2(m.lambda));
   if(m.disc){ row('Disc OD (tips)',`${f2(2*m.disc.maxR)} mm`); row('Disc root Ø',`${f2(2*m.disc.minR)} mm`); row('Max pin Ø (no undercut)',`${f2(2*(m.disc.rho-m.clr))} mm`);}
-  row('Housing OD',`${f2(2*m.houseR)} mm`);
+  row(m.sq?'Housing':'Housing OD',m.sq?`${f(m.sqS)} × ${f(m.sqS)} mm square, screws on ${f(m.sqSp)} mm`:`${f2(2*m.houseR)} mm`);
   row('Disc centre bore',`${f2(m.bore)} mm`);
   row('Cam Ø',`${f2(m.camD)} mm`);
   row('Output pin circle Ø',`${f2(2*m.ro)} mm`);
@@ -738,6 +779,7 @@ function showInfo(m){
   { const h=brgHave(m.pbID,m.pbOD), nm=BRG.filter(x=>near(x[1],m.pbID)&&near(x[2],m.pbOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
     const same=m.inMode==='bearing'&&near(m.insID,m.pbID)&&near(m.insOD,m.pbOD);
     b.push(`<b>1×</b> ball bearing ${f(m.pbID)} × ${f(m.pbOD)} (output plate hub, on the input shaft) ${bd(same?Math.max(0,h-nd):h,1)}`+(same?`<span class="alt">same size as the disc bearing: ${nd} already used there</span>`:'')+(nm?`<span class="alt">${nm}</span>`:'')); }
+  if(m.sq) b.push(`<b>4×</b> M3 screws, long enough for housing + both retainer plates (about ${f(ST+8)} mm + thread in the motor), through the ${f(m.screwD)} mm holes`);
   b.push(`Input shaft Ø${f(m.shaftD)} mm`);
   $('bom').innerHTML=b.map(x=>`<li>${x}</li>`).join('');
   $('bomNote').innerHTML=(nd===2?'Cam: one part with two eccentric lobes 180° apart, exported as one sketch (both lobe circles + shaft hole). ':'')+'Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Quantities are for the whole drive.';
@@ -811,6 +853,15 @@ function download(name,text,mime){
 }
 function guard(){ const bad=M.msgs.some(x=>x.lvl==='bad')&&!M.disc; if(bad){alert('The disc profile is invalid. Fix the red checks first.');return false;} return true; }
 $('bSVG').onclick=()=>{ if(!guard())return; download(fname('svg'),svgDoc(PARTS,selectedIds(),{poly:$('xPoly').checked,cons:$('xCons').checked,center:$('xCenter').checked}),'image/svg+xml'); };
+/* preset: compact 42 x 42 NEMA 17 drive from stock parts */
+$('bPreset').onclick=()=>{
+  const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
+    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto']];
+  for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v; e.dispatchEvent(new Event('change',{bubbles:true}));}
+  for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v;}   // the motor change handler resets shaft Ø / torque: set ours again
+  $('brg').value='custom'; $('pbrg').value='custom';
+  rebuild();
+};
 $('bDXF').onclick=()=>{ if(!guard())return; download(fname('dxf'),dxfDoc(PARTS,selectedIds(),{cons:$('xCons').checked,center:$('xCenter').checked}),'application/dxf'); };
 $('bSCAD').onclick=()=>{ if(!guard())return; download(fname('scad'),scadDoc(M,PARTS,selectedIds(),{center:$('xCenter').checked}),'text/plain'); };
 
