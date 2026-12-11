@@ -87,7 +87,7 @@ main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:1
   <h1>Cycloidal Drive Designer</h1>
   <div class="sub">Single-stage cycloidal reducer for 3D-printed builds · all dimensions in mm</div>
 
-  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 61802 (15 × 24 × 5) in the top plate. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
+  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 6001 (12 × 28 × 8) in the top plate. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
   <details open id="exportBox">
     <summary>Export to CAD</summary>
     <div class="body">
@@ -237,6 +237,7 @@ const SCHEMA=[
  {id:'tbID',label:'Hub bearing ID (= hub Ø)',unit:'mm',v:15,step:.5,min:6,if:'outSupport=top'},
  {id:'tbOD',label:'Hub bearing OD',unit:'mm',v:24,step:.5,min:8,if:'outSupport=top'},
  {id:'tbW',label:'Hub bearing width',unit:'mm',v:5,step:.5,min:2,if:'outSupport=top'},
+ {id:'tpThk',label:'Top plate thickness (0 = as thick as the bearing)',unit:'mm',v:0,step:.5,min:0,if:'outSupport=top',tip:'A thinner plate keeps the ring pins short; the bearing then sticks out of the plate on the outside.'},
  {id:'tbN',type:'select',label:'Hub bearings',v:'1',opts:[['1','1 bearing'],['2','2 bearings, spaced (stiffer)']],if:'outSupport=top'},
  {id:'tbGap',label:'Spacing between the two bearings',unit:'mm',v:3,step:.5,min:0,if:'outSupport=top'},
  {id:'pbrg',type:'select',label:'Output plate bearing (hub)',v:'g'+BRG.findIndex(b=>b[0]==='635'),opts:brgOpts(),if:'outSupport=shaft',tip:'The output plate gets a seat for this bearing in its centre. The bearing sits on the input shaft, so the plate can turn slowly while the shaft turns fast.'},
@@ -390,8 +391,9 @@ function buildModel(){
   m.plateR=Math.min(m.sq?m.sqS/2-0.5:m.houseR,m.ro+m.plateHoleD/2+num('plateWall'));
   m.top=sel('outSupport')==='top';
   m.tbID=num('tbID'); m.tbOD=num('tbOD'); m.tbW=num('tbW'); m.tbN=+sel('tbN')||1; m.tbGap=num('tbGap'); m.tbSeatD=m.tbOD+m.comp;
-  m.topThk=m.top?Math.max(3,m.tbN*m.tbW+(m.tbN-1)*m.tbGap):3;
-  m.hubL=m.top?m.topThk+1:0;                          // hub length: through the top plate + 1 mm
+  m.tbStack=m.tbN*m.tbW+(m.tbN-1)*m.tbGap;
+  m.topThk=m.top?Math.max(3,num('tpThk')>0?num('tpThk'):m.tbStack):3;
+  m.hubL=m.top?Math.max(m.topThk,m.tbStack)+1:0;                // hub: through the bearing stack + 1 mm
   m.plateThk=m.top?4:Math.max(4,m.pbW+1);
   m.plateRimIn=m.top?(m.ro-m.plateHoleD/2)-m.tbID/2:(m.ro-m.plateHoleD/2)-m.pbSeatD/2;
 
@@ -409,6 +411,7 @@ function buildModel(){
     if(gp<0.6) add('bad',`Top plate: only ${f2(gp)} mm between the hub-bearing seat (Ø${f2(m.tbSeatD)}) and the ring-pin holes.`);
     else if(gp<1.2) add('warn',`Top plate: only ${f2(gp)} mm between the hub-bearing seat and the ring-pin holes.`);
     else add('ok',`Top plate: ${f2(gp)} mm of material between the bearing seat (Ø${f2(m.tbSeatD)}) and the ring-pin holes; plate ${f(m.topThk)} mm thick.`);
+    if(m.tbStack>m.topThk+0.01) add(m.tbStack>m.topThk+m.tbW?'warn':'ok',`The bearing stack (${f(m.tbStack)} mm) is thicker than the top plate: ${f(m.tbStack-m.topThk)} mm of it sticks out on the outside, ${f(m.topThk)} mm sit in the seat.`);
     if(gh<1.2) add(gh<0.6?'bad':'warn',`Output hub: only ${f2(gh)} mm of wall around the shaft hole (hub Ø${f(m.tbID)}, shaft hole Ø${f2(m.plateShaftD)}).`);
     else add('ok',`Output hub Ø${f(m.tbID)} × ${f(m.hubL)} mm, ${f2(gh)} mm wall around the shaft.`);
   }
@@ -803,7 +806,7 @@ function showInfo(m){
     const h=brgHave(m.tbID,m.tbOD), nm=BRG.filter(x=>near(x[1],m.tbID)&&near(x[2],m.tbOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
     const used=(m.inMode==='bearing'&&near(m.insID,m.tbID)&&near(m.insOD,m.tbOD))?nd:0;
     b.push(`<b>${m.tbN}×</b> ball bearing ${f(m.tbID)} × ${f(m.tbOD)} (output hub, pressed into the top plate) ${bd(Math.max(0,h-used),m.tbN)}`+(nm?`<span class="alt">${nm}${BRG.some(x=>near(x[1],m.tbID)&&near(x[2],m.tbOD)&&x[3]>m.tbW+0.01)?' — wider than set above!':''}</span>`:''));
-    b.push(`Output hub: Ø${f(m.tbID)} × ${f(m.hubL)} mm on the outside of the output plate (extrude the Ø${f(m.tbID)} construction circle), shaft hole Ø${f2(m.plateShaftD)}; bearing(s) flush with the top plate, hub shoulder holds them`);
+    b.push(`Output hub: Ø${f(m.tbID)} × ${f(m.hubL)} mm on the outside of the output plate (extrude the Ø${f(m.tbID)} construction circle), shaft hole Ø${f2(m.plateShaftD)}; bearing(s) flush with the inside of the top plate, hub shoulder holds them`);
   } else { const h=brgHave(m.pbID,m.pbOD), nm=BRG.filter(x=>near(x[1],m.pbID)&&near(x[2],m.pbOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
     const same=m.inMode==='bearing'&&near(m.insID,m.pbID)&&near(m.insOD,m.pbOD);
     b.push(`<b>1×</b> ball bearing ${f(m.pbID)} × ${f(m.pbOD)} (output plate hub, on the input shaft) ${bd(same?Math.max(0,h-nd):h,1)}`+(same?`<span class="alt">same size as the disc bearing: ${nd} already used there</span>`:'')+(nm?`<span class="alt">${nm}</span>`:'')); }
@@ -883,8 +886,8 @@ function guard(){ const bad=M.msgs.some(x=>x.lvl==='bad')&&!M.disc; if(bad){aler
 $('bSVG').onclick=()=>{ if(!guard())return; download(fname('svg'),svgDoc(PARTS,selectedIds(),{poly:$('xPoly').checked,cons:$('xCons').checked,center:$('xCenter').checked}),'image/svg+xml'); };
 /* preset: compact 42 x 42 NEMA 17 drive from stock parts */
 $('bPreset').onclick=()=>{
-  const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
-    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',15],['tbOD',24],['tbW',5],['tbN','1'],['tbGap',3]];
+  const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33.8],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
+    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',12],['tbOD',28],['tbW',8],['tbN','1'],['tbGap',3],['tpThk',5]];
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v; e.dispatchEvent(new Event('change',{bubbles:true}));}
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v;}   // the motor change handler resets shaft Ø / torque: set ours again
   $('brg').value='custom'; $('pbrg').value='custom';
