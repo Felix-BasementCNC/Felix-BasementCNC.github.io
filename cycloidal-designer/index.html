@@ -87,7 +87,7 @@ main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:1
   <h1>Cycloidal Drive Designer</h1>
   <div class="sub">Single-stage cycloidal reducer for 3D-printed builds · all dimensions in mm</div>
 
-  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 6804 (20 × 32 × 7) in a bearing cover plate on top. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
+  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 6003 (17 × 35 × 10) in a bearing cover plate on top. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
   <details open id="exportBox">
     <summary>Export to CAD</summary>
     <div class="body">
@@ -894,7 +894,7 @@ $('bSVG').onclick=()=>{ if(!guard())return; download(fname('svg'),svgDoc(PARTS,s
 /* preset: compact 42 x 42 NEMA 17 drive from stock parts */
 $('bPreset').onclick=()=>{
   const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
-    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',20],['tbOD',32],['tbW',7],['tbWhere','cover'],['tbN','1'],['tbGap',3],['tpThk',0]];
+    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',17],['tbOD',35],['tbW',10],['tbWhere','cover'],['tbN','1'],['tbGap',3],['tpThk',0]];
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v; e.dispatchEvent(new Event('change',{bubbles:true}));}
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v;}   // the motor change handler resets shaft Ø / torque: set ours again
   $('brg').value='custom'; $('pbrg').value='custom';
