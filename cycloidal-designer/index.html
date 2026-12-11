@@ -87,7 +87,7 @@ main{display:grid;grid-template-rows:minmax(260px,1fr) auto;min-width:0;height:1
   <h1>Cycloidal Drive Designer</h1>
   <div class="sub">Single-stage cycloidal reducer for 3D-printed builds · all dimensions in mm</div>
 
-  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 6001 (12 × 28 × 8) in the top plate. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
+  <div class="btns" style="margin:0 0 10px"><button class="pri" id="bPreset" style="width:100%" title="2 discs, 20 : 1, Ø3 steel ring pins, 12 × 8 disc bearings, square 42 × 42 flange with the 4 NEMA 17 screw holes. Output hub runs in a 6804 (20 × 32 × 7) in a bearing cover plate on top. Everything comes from your stock.">Load preset: NEMA 17 · 42 × 42 · 20 : 1</button></div>
   <details open id="exportBox">
     <summary>Export to CAD</summary>
     <div class="body">
@@ -234,6 +234,7 @@ const SCHEMA=[
  {id:'obOD',label:'Bushing OD',unit:'mm',v:9,step:.5,min:2,if:'outBush=1'},
  {id:'plateWall',label:'Output plate: rim beyond pin holes',unit:'mm',v:3,step:.5,min:1,tip:'The output plate is only as big as it needs to be: pin circle + pin hole + this rim.'},
  {id:'outSupport',type:'select',label:'Output plate support',v:'shaft',opts:[['shaft','Small bearing in the plate, on the input shaft (torque only)'],['top','Hub in bearing(s) in the top plate (takes side loads)']],tip:'Top: the output plate gets a hub that runs in one or two bearings pressed into the top retainer plate. Side loads on the output then go into the housing, not into the motor shaft.'},
+ {id:'tbWhere',type:'select',label:'Where the hub bearing sits',v:'cover',opts:[['cover','Separate bearing cover plate on top (any bearing size)'],['plate','In the top retainer plate (bearing must fit inside the ring pins)']],if:'outSupport=top',tip:'The cover is an extra plate above the retainer plate. The ring pins end below it, so its bearing seat may be bigger than the pin circle.'},
  {id:'tbID',label:'Hub bearing ID (= hub Ø)',unit:'mm',v:15,step:.5,min:6,if:'outSupport=top'},
  {id:'tbOD',label:'Hub bearing OD',unit:'mm',v:24,step:.5,min:8,if:'outSupport=top'},
  {id:'tbW',label:'Hub bearing width',unit:'mm',v:5,step:.5,min:2,if:'outSupport=top'},
@@ -392,8 +393,9 @@ function buildModel(){
   m.top=sel('outSupport')==='top';
   m.tbID=num('tbID'); m.tbOD=num('tbOD'); m.tbW=num('tbW'); m.tbN=+sel('tbN')||1; m.tbGap=num('tbGap'); m.tbSeatD=m.tbOD+m.comp;
   m.tbStack=m.tbN*m.tbW+(m.tbN-1)*m.tbGap;
-  m.topThk=m.top?Math.max(3,num('tpThk')>0?num('tpThk'):m.tbStack):3;
-  m.hubL=m.top?Math.max(m.topThk,m.tbStack)+1:0;                // hub: through the bearing stack + 1 mm
+  m.cover=m.top&&sel('tbWhere')==='cover'; m.coverThk=m.cover?m.tbStack:0;
+  m.topThk=m.top&&!m.cover?Math.max(3,num('tpThk')>0?num('tpThk'):m.tbStack):3;
+  m.hubL=m.top?(m.cover?m.topThk+m.tbStack+1:Math.max(m.topThk,m.tbStack)+1):0;                // hub: through the bearing stack + 1 mm
   m.plateThk=m.top?4:Math.max(4,m.pbW+1);
   m.plateRimIn=m.top?(m.ro-m.plateHoleD/2)-m.tbID/2:(m.ro-m.plateHoleD/2)-m.pbSeatD/2;
 
@@ -406,12 +408,15 @@ function buildModel(){
     if(gf<1.2) add(gf<0.6?'bad':'warn',`Only ${f2(gf)} mm of wall at the flats of the square housing.`);
   }
   if(m.top){
-    const gp=(m.R-m.ringHoleD/2)-m.tbSeatD/2, gh=(m.tbID-m.plateShaftD)/2;
+    const gp=m.cover?99:(m.R-m.ringHoleD/2)-m.tbSeatD/2, gh=(m.tbID-m.plateShaftD)/2;
+    if(m.cover){const rs=m.sq?m.sqSp*Math.SQRT1_2-m.screwD/2:m.houseR, gc=(m.sq?rs:m.houseR)-m.tbSeatD/2, gf=m.sq?m.sqS/2-m.tbSeatD/2:gc;
+      if(gc<1.2||gf<1.2) add(Math.min(gc,gf)<0.6?'bad':'warn',`Bearing cover: only ${f2(Math.min(gc,gf))} mm between the bearing seat (Ø${f2(m.tbSeatD)}) and the ${gc<gf?'screw holes':'edge'}.`);
+      else add('ok',`Bearing cover ${f(m.coverThk)} mm: ${f2(gc)} mm of material to the screw holes, ${f2(gf)} mm at the flats (seat Ø${f2(m.tbSeatD)}).`);}
     if(m.ringType==='printed') add('bad','Hub bearings in the top plate need retainer plates (not available with printed ring pins).');
     if(gp<0.6) add('bad',`Top plate: only ${f2(gp)} mm between the hub-bearing seat (Ø${f2(m.tbSeatD)}) and the ring-pin holes.`);
     else if(gp<1.2) add('warn',`Top plate: only ${f2(gp)} mm between the hub-bearing seat and the ring-pin holes.`);
-    else add('ok',`Top plate: ${f2(gp)} mm of material between the bearing seat (Ø${f2(m.tbSeatD)}) and the ring-pin holes; plate ${f(m.topThk)} mm thick.`);
-    if(m.tbStack>m.topThk+0.01) add(m.tbStack>m.topThk+m.tbW?'warn':'ok',`The bearing stack (${f(m.tbStack)} mm) is thicker than the top plate: ${f(m.tbStack-m.topThk)} mm of it sticks out on the outside, ${f(m.topThk)} mm sit in the seat.`);
+    else if(!m.cover) add('ok',`Top plate: ${f2(gp)} mm of material between the bearing seat (Ø${f2(m.tbSeatD)}) and the ring-pin holes; plate ${f(m.topThk)} mm thick.`);
+    if(!m.cover&&m.tbStack>m.topThk+0.01) add(m.tbStack>m.topThk+m.tbW?'warn':'ok',`The bearing stack (${f(m.tbStack)} mm) is thicker than the top plate: ${f(m.tbStack-m.topThk)} mm of it sticks out on the outside, ${f(m.topThk)} mm sit in the seat.`);
     if(gh<1.2) add(gh<0.6?'bad':'warn',`Output hub: only ${f2(gh)} mm of wall around the shaft hole (hub Ø${f(m.tbID)}, shaft hole Ø${f2(m.plateShaftD)}).`);
     else add('ok',`Output hub Ø${f(m.tbID)} × ${f(m.hubL)} mm, ${f2(gh)} mm wall around the shaft.`);
   }
@@ -449,7 +454,8 @@ function buildModel(){
     else add('ok',`Bushing ID leaves ${f2((m.obID-need)/2)} mm per side for the pin orbit.`);
     if(m.obOD-m.obID<1) add('warn','Bushing wall below 0.5 mm.');
   }
-  if(m.plateRimIn<1.2) add(m.plateRimIn<0.6?'bad':'warn',`Output plate: only ${f2(m.plateRimIn)} mm of material between the ${m.top?'hub':'bearing seat'} and the output-pin holes.`+(m.top?' Make the pin holes blind (pins pressed in from the disc side), they need no more than 3 mm depth.':' Use a smaller bearing or a bigger output pin circle.'));
+  if(m.top&&m.plateRimIn<1.2) add('ok',`Output hub Ø${f(m.tbID)} reaches over the output-pin holes by ${f2(-m.plateRimIn+0)} mm: drill the pin holes in the output plate blind from the disc side (about 3 mm deep in the ${f(m.plateThk)} mm plate); the hub is on the other face.`);
+  if(!m.top&&m.plateRimIn<1.2) add(m.plateRimIn<0.6?'bad':'warn',`Output plate: only ${f2(m.plateRimIn)} mm of material between the ${m.top?'hub':'bearing seat'} and the output-pin holes.`+(m.top?' Make the pin holes blind (pins pressed in from the disc side), they need no more than 3 mm depth.':' Use a smaller bearing or a bigger output pin circle.'));
   if(Math.abs(m.pbID-m.shaftD)>0.1) add('warn',`Output plate bearing ID (${f(m.pbID)}) differs from the input shaft Ø (${f(m.shaftD)}): the bearing's inner ring should sit on the shaft.`);
   if(m.camWall<0.6) add('bad',`Cam wall around the shaft hole is ${f2(m.camWall)} mm. Use a bigger insert ID, smaller shaft or smaller e.`);
   else if(m.camWall<1.2) add('warn',`Cam wall around the shaft hole: ${f2(m.camWall)} mm.`);
@@ -484,18 +490,19 @@ function buildParts(m){
     const eh=[]; for(let k=0;k<m.N;k++){const a=TAU*k/m.N; eh.push(circ(m.R*Math.cos(a),m.R*Math.sin(a),m.ringHoleD/2));}
     const eh0=eh.slice();
     eh.push(circ(0,0,m.plateShaftD/2));
-    const topEh=m.top?eh0.concat([circ(0,0,m.tbSeatD/2)]):eh;
+    const topEh=m.top?eh0.concat([circ(0,0,m.cover?(m.tbID+0.6)/2:m.tbSeatD/2)]):eh;
+    if(m.cover) P.cover={id:'cover',name:`Output bearing cover (print 1×, ${f(m.coverThk)} mm)`,outer:m.sq?sqOuter():circ(0,0,m.houseR),holes:[circ(0,0,m.tbSeatD/2)].concat(m.sq?sqHoles():[]),cons:[],R:m.houseR,thk:m.coverThk};
     if(m.sq){
-      P.endplate={id:'endplate',name:m.top?`Top plate with hub bearing seat (print 1×, ${f(m.topThk)} mm)`:'Pin retainer plate (top, print 1×)',outer:sqOuter(),holes:topEh.concat(sqHoles()),cons:[circ(0,0,m.R)],R:m.houseR,thk:m.topThk};
+      P.endplate={id:'endplate',name:m.top?(m.cover?'Top pin retainer plate (print 1×)':`Top plate with hub bearing seat (print 1×, ${f(m.topThk)} mm)`):'Pin retainer plate (top, print 1×)',outer:sqOuter(),holes:topEh.concat(sqHoles()),cons:[circ(0,0,m.R)],R:m.houseR,thk:m.topThk};
       P.mount={id:'mount',name:'Motor mount plate (pin retainer + pilot hole, print 1×)',outer:sqOuter(),holes:eh0.concat([circ(0,0,m.pilotD/2)],sqHoles()),cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
     } else if(m.top){
-      P.endplate={id:'endplate',name:`Top plate with hub bearing seat (print 1×, ${f(m.topThk)} mm)`,outer:circ(0,0,m.houseR),holes:topEh,cons:[circ(0,0,m.R)],R:m.houseR,thk:m.topThk};
+      P.endplate={id:'endplate',name:m.cover?'Top pin retainer plate (print 1×)':`Top plate with hub bearing seat (print 1×, ${f(m.topThk)} mm)`,outer:circ(0,0,m.houseR),holes:topEh,cons:[circ(0,0,m.R)],R:m.houseR,thk:m.topThk};
       P.mount={id:'mount',name:'Bottom pin retainer plate (print 1×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
     } else P.endplate={id:'endplate',name:'Pin retainer plate (print 2×)',outer:circ(0,0,m.houseR),holes:eh,cons:[circ(0,0,m.R)],R:m.houseR,thk:3};
   }
   return P;
 }
-const ORDER=['disc','disc2','housing','plate','cam','mount','endplate'];
+const ORDER=['disc','disc2','housing','plate','cam','mount','endplate','cover'];
 
 /* ---------------------------------------------------------------- SVG helpers */
 const circlePath=(x,y,r)=>`M${f(x-r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x+r)} ${f(y)}A${f(r)} ${f(r)} 0 1 0 ${f(x-r)} ${f(y)}Z`;
@@ -558,7 +565,7 @@ function svgDoc(parts,ids,o){
 function dxfDoc(parts,ids,o){
   const L=layout(parts,ids,o.center);
   const f=x=>{const v=Math.round(x*1e5)/1e5; return Object.is(v,-0)?'0':String(v);};  // 5 decimals: no micro gaps between arcs / segments
-  const colors={disc:5,housing:3,plate:2,cam:6,endplate:4,mount:1};
+  const colors={disc:5,housing:3,plate:2,cam:6,endplate:4,mount:1,cover:7};
   const layers=[]; const ents=[];
   const lay=(n,c)=>{ if(!layers.find(l=>l[0]===n)) layers.push([n,c]); return n; };
   const g=(c,v)=>`${c}\n${v}\n`;
@@ -698,7 +705,7 @@ let mode='asm', PARTS={}, playing=true, phi=0;
 function selectedIds(){ const v=$('xPart').value; return v==='all'?ORDER.filter(i=>PARTS[i]):[v]; }
 function fillPartSelect(){
   const cur=$('xPart').value||'disc';
-  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:M&&M.sq?'Pin retainer plate (top)':'Pin retainer plate (needs 2×)',mount:'Motor mount plate (pilot hole)'};
+  const names={disc:'Cycloidal disc',disc2:'Cycloidal disc 2 (holes turned)',housing:'Housing ring',plate:'Output plate',cam:'Eccentric cam',endplate:M&&M.sq?'Pin retainer plate (top)':'Pin retainer plate (needs 2×)',mount:'Motor mount plate (pilot hole)',cover:'Output bearing cover'};
   let h=''; for(const id of ORDER) if(PARTS[id]) h+=`<option value="${id}">${names[id]}</option>`;
   h+=`<option value="all">All parts (laid out side by side)</option>`;
   $('xPart').innerHTML=h; $('xPart').value=[...$('xPart').options].some(o=>o.value===cur)?cur:'disc';
@@ -805,12 +812,12 @@ function showInfo(m){
   if(m.top){
     const h=brgHave(m.tbID,m.tbOD), nm=BRG.filter(x=>near(x[1],m.tbID)&&near(x[2],m.tbOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
     const used=(m.inMode==='bearing'&&near(m.insID,m.tbID)&&near(m.insOD,m.tbOD))?nd:0;
-    b.push(`<b>${m.tbN}×</b> ball bearing ${f(m.tbID)} × ${f(m.tbOD)} (output hub, pressed into the top plate) ${bd(Math.max(0,h-used),m.tbN)}`+(nm?`<span class="alt">${nm}${BRG.some(x=>near(x[1],m.tbID)&&near(x[2],m.tbOD)&&x[3]>m.tbW+0.01)?' — wider than set above!':''}</span>`:''));
-    b.push(`Output hub: Ø${f(m.tbID)} × ${f(m.hubL)} mm on the outside of the output plate (extrude the Ø${f(m.tbID)} construction circle), shaft hole Ø${f2(m.plateShaftD)}; bearing(s) flush with the inside of the top plate, hub shoulder holds them`);
+    b.push(`<b>${m.tbN}×</b> ball bearing ${f(m.tbID)} × ${f(m.tbOD)} (output hub, pressed into the ${m.cover?'bearing cover':'top plate'}) ${bd(Math.max(0,h-used),m.tbN)}`+(nm?`<span class="alt">${nm}${BRG.some(x=>near(x[1],m.tbID)&&near(x[2],m.tbOD)&&x[3]>m.tbW+0.01)?' — wider than set above!':''}</span>`:''));
+    b.push(`Output hub: Ø${f(m.tbID)} × ${f(m.hubL)} mm on the outside of the output plate (extrude the Ø${f(m.tbID)} construction circle), shaft hole Ø${f2(m.plateShaftD)}; bearing(s) flush with the inside of the ${m.cover?'cover':'top plate'}, hub shoulder holds them`);
   } else { const h=brgHave(m.pbID,m.pbOD), nm=BRG.filter(x=>near(x[1],m.pbID)&&near(x[2],m.pbOD)).map(x=>`${x[0]} ${x[3]} mm wide`).join(', ');
     const same=m.inMode==='bearing'&&near(m.insID,m.pbID)&&near(m.insOD,m.pbOD);
     b.push(`<b>1×</b> ball bearing ${f(m.pbID)} × ${f(m.pbOD)} (output plate hub, on the input shaft) ${bd(same?Math.max(0,h-nd):h,1)}`+(same?`<span class="alt">same size as the disc bearing: ${nd} already used there</span>`:'')+(nm?`<span class="alt">${nm}</span>`:'')); }
-  if(m.sq) b.push(`<b>4×</b> M3 screws, long enough for housing + both retainer plates (about ${f(ST+5+m.topThk)} mm + thread in the motor), through the ${f(m.screwD)} mm holes`);
+  if(m.sq) b.push(`<b>4×</b> M3 screws, long enough for housing + both retainer plates (about ${f(ST+5+m.topThk+m.coverThk)} mm + thread in the motor), through the ${f(m.screwD)} mm holes`);
   b.push(`Input shaft Ø${f(m.shaftD)} mm`);
   $('bom').innerHTML=b.map(x=>`<li>${x}</li>`).join('');
   $('bomNote').innerHTML=(nd===2?'Cam: one part with two eccentric lobes 180° apart, exported as one sketch (both lobe circles + shaft hole). ':'')+'Stock = snapshot of your Workshop Inventory from '+INV_DATE+' (counts marked “check” there are estimates). Quantities are for the whole drive.';
@@ -886,8 +893,8 @@ function guard(){ const bad=M.msgs.some(x=>x.lvl==='bad')&&!M.disc; if(bad){aler
 $('bSVG').onclick=()=>{ if(!guard())return; download(fname('svg'),svgDoc(PARTS,selectedIds(),{poly:$('xPoly').checked,cons:$('xCons').checked,center:$('xCenter').checked}),'image/svg+xml'); };
 /* preset: compact 42 x 42 NEMA 17 drive from stock parts */
 $('bPreset').onclick=()=>{
-  const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33.8],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
-    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',12],['tbOD',28],['tbW',8],['tbN','1'],['tbGap',3],['tpThk',5]];
+  const P=[['motor','n17'],['houseShape','square'],['nDisc','2'],['ringType','dowel'],['pinD',3],['pcd',33],['ratio',20],['eMode','auto'],['lam',0.65],['thick',4],['dgap',0.5],
+    ['outD',3],['nOut',6],['outBush',false],['inMode','bearing'],['insID',8],['insOD',12],['shaftD',5],['pbID',5],['pbOD',8],['pbW',2.5],['plateWall',2],['clr',0.1],['slide',0.1],['poMode','auto'],['outSupport','top'],['tbID',20],['tbOD',32],['tbW',7],['tbWhere','cover'],['tbN','1'],['tbGap',3],['tpThk',0]];
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v; e.dispatchEvent(new Event('change',{bubbles:true}));}
   for(const [id,v] of P){const e=$(id); if(!e) continue; if(e.type==='checkbox') e.checked=!!v; else e.value=v;}   // the motor change handler resets shaft Ø / torque: set ours again
   $('brg').value='custom'; $('pbrg').value='custom';
