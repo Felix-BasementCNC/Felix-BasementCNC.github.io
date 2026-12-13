@@ -227,7 +227,7 @@ form.contact button {
 .filters button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
 .card[hidden] { display: none; }
-.card a { display: block; padding: 18px 20px; border: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.card a { display: block; padding: 0; border: 1px solid var(--line); color: var(--fg); text-decoration: none; }
 .card a:hover, .card a:focus-visible { border-color: var(--accent); outline: none; }
 .card .tag { display: block; margin-bottom: 6px; font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 .card h3 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
@@ -247,3 +247,10 @@ blockquote.q cite { display: block; margin-top: 4px; font-style: normal; font-si
 .figrow.stack { flex-direction: column; gap: 22px; }
 .figrow.stack figure { flex: none !important; width: 100%; }
 @media (max-width: 520px) { .figrow:not(.hero) { flex-direction: column; } .figrow figure { flex: none !important; width: 100%; } }
+
+.card .thumb { display: block; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--line); }
+.card .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.card a:hover .thumb img, .card a:focus-visible .thumb img { transform: scale(1.03); }
+.card .body { display: block; padding: 16px 20px 18px; }
+@media (min-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .card .thumb img { transition: none; } }
