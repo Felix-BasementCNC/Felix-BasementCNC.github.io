@@ -56,4 +56,29 @@ window.SITE = {
       });
     }
   }
+
+  /* ---- projects page: filter by label ---- */
+  var cards = document.querySelector(".cards");
+  var chipBox = document.getElementById("filters");
+  if (cards && chipBox) {
+    var items = cards.querySelectorAll(".card");
+    var seen = [];
+    for (var i = 0; i < items.length; i++) {
+      var l = items[i].getAttribute("data-label");
+      if (seen.indexOf(l) < 0) seen.push(l);
+    }
+    var make = function (key, i18n) {
+      var b = document.createElement("button");
+      b.type = "button"; b.setAttribute("data-f", key); b.setAttribute("data-i18n", i18n);
+      b.setAttribute("aria-pressed", key === "all" ? "true" : "false");
+      b.addEventListener("click", function () {
+        var f = this.getAttribute("data-f");
+        var all = chipBox.querySelectorAll("button");
+        for (var a = 0; a < all.length; a++) all[a].setAttribute("aria-pressed", all[a] === this ? "true" : "false");
+        for (var c = 0; c < items.length; c++) items[c].hidden = !(f === "all" || items[c].getAttribute("data-label") === f);
+      });
+      chipBox.appendChild(b);
+    };
+    if (seen.length > 1) { make("all", "pr.all"); seen.forEach(function (k) { make(k, "label." + k); }); }
+  }
 })();

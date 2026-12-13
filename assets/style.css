@@ -216,3 +216,34 @@ form.contact button {
   main { padding-top: 28px; }
   .sheet { padding: 28px 20px; }
 }
+
+/* ---------- projects overview: labels, filter, cards ---------- */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.filters button {
+  font-family: "IBM Plex Mono", monospace; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted); background: transparent; border: 1px solid var(--line); padding: 5px 11px; cursor: pointer;
+}
+.filters button:hover, .filters button:focus-visible { color: var(--fg); outline: none; }
+.filters button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.card[hidden] { display: none; }
+.card a { display: block; padding: 18px 20px; border: 1px solid var(--line); color: var(--fg); text-decoration: none; }
+.card a:hover, .card a:focus-visible { border-color: var(--accent); outline: none; }
+.card .tag { display: block; margin-bottom: 6px; font-family: "IBM Plex Mono", monospace; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.card h3 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
+.card p { margin: 0; color: var(--muted); }
+
+/* ---------- project article ---------- */
+.label a { color: inherit; text-decoration: none; }
+.label a:hover { text-decoration: underline; }
+.article p { margin: 0 0 16px; }
+.article .tagline { margin-bottom: 28px; }
+blockquote.q { margin: 24px 0 18px; padding-left: 16px; border-left: 2px solid var(--line); color: var(--muted); font-style: italic; }
+blockquote.q cite { display: block; margin-top: 4px; font-style: normal; font-size: 13px; }
+.figrow { display: flex; gap: 12px; margin: 26px 0; align-items: flex-start; }
+.figrow figure { margin: 0; min-width: 0; }
+.figrow img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.figrow figcaption { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.figrow.stack { flex-direction: column; gap: 22px; }
+.figrow.stack figure { flex: none !important; width: 100%; }
+@media (max-width: 520px) { .figrow:not(.hero) { flex-direction: column; } .figrow figure { flex: none !important; width: 100%; } }

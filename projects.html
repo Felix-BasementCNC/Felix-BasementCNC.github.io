@@ -7,7 +7,7 @@
 <meta name="description" content="Projects by BasementCNC.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/style.css?v=14">
+<link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 <body data-title="title.projects">
 <header class="site-header">
@@ -17,7 +17,6 @@
       <nav class="topnav" aria-label="Main">
         <ul>
           <li><a href="projects.html" aria-current="page" data-i18n="nav.projects">Projects</a></li>
-          <li><a href="side-projects.html" data-i18n="nav.side">Side Projects</a></li>
           <li><a href="cv.html" data-i18n="nav.cv">CV</a></li>
           <li><a href="contact.html" data-i18n="nav.contact">Contact</a></li>
         </ul>
@@ -34,10 +33,17 @@
     <h1 data-i18n="pr.h1">Projects</h1>
     <p class="tagline" data-i18n="pr.tagline">Machines, robots and electronics I have designed and built.</p>
 
-    <div class="soon" data-i18n="pr.soon" data-html><b>// Projects</b> — detailed project pages coming soon.</div>
+    <div class="filters" id="filters" role="group" aria-label="Filter by label" data-i18n-aria></div>
+
+    <ul class="cards">
+      <li class="card" data-label="infra"><a href="workshop.html"><span class="tag" data-i18n="label.infra">Infrastructure</span><h3 data-i18n="card.ws.t">The Workshop</h3><p data-i18n="card.ws.d">A small, organized space where ideas become reality: from nothing to lathe, mill, CNC and a tracked parts inventory.</p></a></li>
+      <li class="card" data-label="side"><a href="cycloidal-designer/"><span class="tag" data-i18n="label.side">Side project</span><h3 data-i18n="card.cd.t">Cycloidal Drive Designer</h3><p data-i18n="card.cd.d">Browser tool to design a single-stage cycloidal reducer for 3D-printed builds, with SVG export to CAD.</p></a></li>
+    </ul>
+
+    <div class="soon" data-i18n="pr.soon" data-html><b>// Projects</b> — more entries coming soon.</div>
   </div>
 </main>
-<script src="assets/i18n.js?v=14"></script>
-<script src="assets/site.js?v=14"></script>
+<script src="assets/i18n.js?v=15"></script>
+<script src="assets/site.js?v=15"></script>
 </body>
 </html>
